@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8"/>
+  <title>NephilTerm</title>
+  <link rel="stylesheet" href="vendor/xterm.min.css"/>
+  <link rel="stylesheet" href="app.css"/>
+</head>
+<body class="theme-dark">
+  <header id="menubar">
+    <nav class="menu" aria-label="Main">
+      <div class="menu-item">
+        <button type="button" data-i18n="menuSession"></button>
+        <div class="menu-drop">
+          <button type="button" data-action="local-ps"><i class="glyph powershell"></i>PowerShell</button>
+          <button type="button" data-action="local-cmd"><i class="glyph cmd"></i>CMD</button>
+          <hr/>
+          <button type="button" data-action="reconnect"><i class="glyph refresh"></i><span data-i18n="menuReconnect"></span></button>
+          <button type="button" data-action="close-tab" data-i18n="hkCloseTab"></button>
+        </div>
+      </div>
+      <div class="menu-item">
+        <button type="button" data-i18n="menuView"></button>
+        <div class="menu-drop">
+          <button type="button" data-action="panel-toggle-menu" data-i18n="togglePanel"></button>
+          <button type="button" data-action="panel-left" data-i18n="panelLeft"></button>
+          <button type="button" data-action="panel-right" data-i18n="panelRight"></button>
+        </div>
+      </div>
+      <button type="button" class="menu-plain" data-action="settings" data-i18n="menuSettings"></button>
+      <button type="button" class="menu-plain" data-action="about" data-i18n="menuAbout"></button>
+    </nav>
+  </header>
+  <main id="workArea">
+    <div id="centerArea">
+      <div id="tabbar" class="tabbar hidden" role="tablist"></div>
+      <div id="workspace">
+        <section id="homeScreen">
+          <div class="home-head">
+            <h1 data-i18n="welcomeTitle"></h1>
+            <span id="homeCount"></span>
+            <input id="homeSearch" type="search" data-i18n-placeholder="searchPlaceholder" data-title="searchPlaceholder"/>
+          </div>
+          <div id="homeServers" class="home-groups"></div>
+        </section>
+        <section id="connectionPane" class="hidden" aria-live="polite">
+          <div class="connection-content">
+            <div class="connection-symbol" aria-hidden="true"><i class="glyph terminal"></i></div>
+            <h1 id="connectionTitle"></h1>
+            <p id="connectionHost" class="connection-host"></p>
+            <p id="connectionMessage" class="connection-message"></p>
+            <pre id="connectionDetails" class="connection-details hidden" tabindex="0"></pre>
+            <div id="connectionAuth" class="hidden">
+              <label for="authSecret" id="authLabel"></label>
+              <input type="password" id="authSecret" autocomplete="off"/>
+              <label class="check-row"><input type="checkbox" id="authRemember"/><span data-i18n="rememberSecret"></span></label>
+            </div>
+            <div class="connection-actions">
+              <button type="button" class="btn primary" id="connectionRetry" data-action="connection-retry" data-i18n="retry"></button>
+              <button type="button" class="btn" id="connectionEdit" data-action="connection-edit" data-i18n="ctxEdit"></button>
+              <button type="button" class="btn" id="connectionClose" data-action="connection-close" data-i18n="close"></button>
+            </div>
+          </div>
+        </section>
+        <section id="sessionArea" class="hidden"><div id="terminals" class="terminals"></div></section>
+      </div>
+    </div>
+    <div id="panelDivider" role="separator" aria-orientation="vertical"></div>
+    <aside id="sidebar" class="sidebar sidebar-right">
+      <div class="sidebar-head">
+        <div class="sidebar-tabs">
+          <button type="button" class="active" data-panel="servers" data-i18n="panelServers"></button>
+          <button type="button" data-panel="sftp" data-i18n="panelSftp"></button>
+        </div>
+        <button type="button" class="icon-btn collapse-btn" data-action="toggle-sidebar" data-title="togglePanel"><i class="glyph collapse"></i></button>
+      </div>
+      <div id="panelServers" class="panel">
+        <div class="server-tools" role="toolbar">
+          <button type="button" class="connect-btn" id="panelConnect" data-action="connect-selected" data-title="ctxConnect" disabled><i class="glyph terminal"></i><span data-i18n="ctxConnect"></span></button>
+          <button type="button" class="icon-btn" data-action="add-server" data-title="newConnection"><i class="glyph add"></i></button>
+          <button type="button" class="icon-btn" data-action="add-folder" data-title="addFolder"><i class="glyph folder"></i></button>
+          <button type="button" class="icon-btn more-btn" data-action="server-more" data-title="serverMore">•••</button>
+        </div>
+        <div class="panel-top"><input id="serverSearch" type="search" data-i18n-placeholder="searchPlaceholder"/></div>
+        <ul id="serverList" role="tree"></ul>
+      </div>
+        <div id="panelSftp" class="panel hidden">
+          <div class="sftp-path" id="sftpPathLabel">.</div>
+          <div class="sftp-toolbar">
+            <button type="button" class="icon-btn" data-action="sftp-up" data-title="parentFolder"><i class="glyph parent-up"></i></button>
+            <button type="button" class="icon-btn" data-action="sftp-refresh" data-title="refresh"><i class="glyph refresh"></i></button>
+            <button type="button" class="icon-btn" data-action="sftp-upload" data-title="upload"><i class="glyph upload"></i></button>
+            <button type="button" class="icon-btn" data-action="sftp-upload-folder" data-title="uploadFolder"><i class="glyph folder-upload"></i></button>
+            <button type="button" class="icon-btn" data-action="sftp-download-sel" data-title="download"><i class="glyph download"></i></button>
+            <button type="button" class="icon-btn" data-action="sftp-delete-sel" data-title="delete"><i class="glyph delete"></i></button>
+          </div>
+          <p id="sftpError" class="panel-error hidden" role="alert"></p>
+          <div id="sftpTransfer" class="sftp-transfer hidden" aria-live="polite">
+            <div class="transfer-head"><div id="sftpTransferTitle" class="transfer-title"></div><button type="button" class="transfer-close" data-action="sftp-transfer-dismiss" data-title="close">×</button></div>
+            <progress id="sftpTransferBar" max="100" value="0"></progress>
+            <div id="sftpTransferInfo" class="transfer-info"></div>
+            <div id="sftpTransferCurrent" class="transfer-current"></div>
+          </div>
+          <div class="sftp-scroll">
+            <table class="sftp-table"><thead><tr>
+              <th scope="col" aria-sort="ascending"><button type="button" class="sftp-sort" data-sort="name" data-title="colName" disabled><span data-i18n="colName"></span><span class="sort-indicator" aria-hidden="true">▴</span></button></th>
+              <th scope="col" aria-sort="none"><button type="button" class="sftp-sort" data-sort="size" data-title="colSize" disabled><span data-i18n="colSize"></span><span class="sort-indicator" aria-hidden="true"></span></button></th>
+              <th scope="col" aria-sort="none"><button type="button" class="sftp-sort" data-sort="mtime" data-title="colDate" disabled><span data-i18n="colDate"></span><span class="sort-indicator" aria-hidden="true"></span></button></th>
+            </tr></thead><tbody id="sftpBody"></tbody></table>
+          </div>
+        </div>
+      </aside>
+  </main>
+  <footer id="statusbar">
+    <span class="status-left">
+      <span id="statusDot" class="status-dot" aria-hidden="true"></span>
+      <span id="statusText"></span>
+    </span>
+    <span id="statusConn"></span>
+  </footer>
+
+  <div id="ctxMenu" class="ctx hidden"></div>
+
+  <dialog id="dlgSettings" class="dlg-wide">
+    <div class="dlg-head"><h2 data-i18n="settingsTitle"></h2></div>
+    <div class="dlg-body">
+    <p id="settingsError" class="form-error hidden" role="alert"></p>
+    <div class="tab-row settings-tabs">
+      <button type="button" class="active" data-stab="general" data-i18n="stabGeneral"></button>
+      <button type="button" data-stab="terminal" data-i18n="stabTerminal"></button>
+      <button type="button" data-stab="session" data-i18n="stabSession"></button>
+      <button type="button" data-stab="keys" data-i18n="stabKeys"></button>
+    </div>
+    <div class="form-grid stab-panel" data-stab-panel="general">
+      <section class="form-group form-grid cols-2">
+        <h3 class="group-title span-all" data-i18n="secAppearance"></h3>
+        <label><span data-i18n="language"></span><select id="setLang"><option value="ru">RU</option><option value="en">EN</option></select></label>
+        <label><span data-i18n="theme"></span><select id="setTheme"><option value="dark"></option><option value="light"></option></select></label>
+        <label><span data-i18n="panelSide"></span><select id="setPanelSide"><option value="right"></option><option value="left"></option></select></label>
+      </section>
+      <section class="form-group form-grid">
+        <h3 class="group-title" data-i18n="secConfirmations"></h3>
+        <label class="check-row"><input id="setConfirmCloseSession" type="checkbox"/><span data-i18n="confirmCloseSessionSetting"></span></label>
+        <label class="check-row"><input id="setConfirmExit" type="checkbox"/><span data-i18n="confirmExitSetting"></span></label>
+        <label class="check-row"><input id="setConfirmPaste" type="checkbox"/><span data-i18n="confirmPasteSetting"></span></label>
+        <p class="muted-hint" data-i18n="confirmPasteHint"></p>
+      </section>
+    </div>
+    <div class="form-grid stab-panel hidden" data-stab-panel="terminal">
+      <section class="form-group form-grid cols-2">
+        <h3 class="group-title span-all" data-i18n="fontFamily"></h3>
+        <label><span data-i18n="fontFamily"></span><select id="setFontFamily"></select></label>
+        <label><span data-i18n="fontSize"></span><input id="setFontSize" type="number" min="10" max="28"/></label>
+      </section>
+      <section class="form-group form-grid cols-2">
+        <h3 class="group-title span-all" data-i18n="termTheme"></h3>
+        <label class="span-all"><span data-i18n="secColorScheme"></span><select id="setTermTheme"><option value="dark"></option><option value="light"></option><option value="classic"></option></select></label>
+        <label><span data-i18n="termBackground"></span><select id="setTermBackground">
+          <option value="" data-i18n-opt="schemeDefault"></option>
+          <option value="black" data-i18n-opt="colorBlack"></option>
+          <option value="white" data-i18n-opt="colorWhite"></option>
+          <option value="graphite" data-i18n-opt="bgGraphite"></option>
+          <option value="navy" data-i18n-opt="bgNavy"></option>
+          <option value="warm" data-i18n-opt="bgWarm"></option>
+        </select></label>
+        <label><span data-i18n="termForeground"></span><select id="setTermForeground">
+          <option value="" data-i18n-opt="schemeDefault"></option>
+          <option value="black" data-i18n-opt="colorBlack"></option>
+          <option value="white" data-i18n-opt="colorWhite"></option>
+          <option value="softGray" data-i18n-opt="fgGray"></option>
+          <option value="mutedGreen" data-i18n-opt="fgGreen"></option>
+          <option value="amber" data-i18n-opt="fgAmber"></option>
+        </select></label>
+      </section>
+      <section class="form-group form-grid">
+        <h3 class="group-title" data-i18n="secServerStyle"></h3>
+        <label class="check-row"><input id="setServerStyle" type="checkbox"/><span data-i18n="serverStyle"></span></label>
+        <div class="style-children" id="serverStyleChildren">
+          <label class="check-row"><input id="setServerColors" type="checkbox"/><span data-i18n="serverColors"></span></label>
+          <label class="check-row"><input id="setServerBold" type="checkbox"/><span data-i18n="serverBold"></span></label>
+        </div>
+        <div id="termPreview" class="term-preview"></div>
+      </section>
+    </div>
+    <div class="form-grid stab-panel hidden" data-stab-panel="session">
+      <section class="form-group form-grid cols-2">
+        <h3 class="group-title span-all" data-i18n="secConnection"></h3>
+        <label><span data-i18n="keepAlive"></span><input id="setKeepAlive" type="number" min="0" max="86400" step="1"/></label>
+        <p class="muted-hint span-all" data-i18n="keepAliveHint"></p>
+      </section>
+      <section class="form-group form-grid">
+        <h3 class="group-title" data-i18n="secLogs"></h3>
+        <label class="check-row"><input id="setLogEnabled" type="checkbox"/><span data-i18n="logEnable"></span></label>
+        <p class="muted-hint" data-i18n="logTimingHint"></p>
+        <label for="setLogDir"><span data-i18n="logDir"></span></label>
+        <div class="row-flex">
+          <input id="setLogDir" type="text" readonly/>
+          <button type="button" class="btn" data-action="pick-log-dir" data-i18n="browse"></button>
+        </div>
+        <p class="muted-hint" data-i18n="logHint"></p>
+      </section>
+    </div>
+    <div class="form-grid stab-panel hidden" data-stab-panel="keys">
+      <section class="form-group form-grid cols-2">
+        <h3 class="group-title span-all" data-i18n="secHotkeys"></h3>
+        <label><span data-i18n="hkSearch"></span><input id="hkSearch" type="text"/></label>
+        <label><span data-i18n="hkNewConn"></span><input id="hkNewConn" type="text"/></label>
+        <label><span data-i18n="hkReconnect"></span><input id="hkReconnect" type="text"/></label>
+        <label><span data-i18n="hkCloseTab"></span><input id="hkCloseTab" type="text"/></label>
+      </section>
+    </div>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-primary" data-action="settings-save" data-i18n="save"></button>
+      <button type="button" class="btn" data-action="settings-cancel" data-i18n="cancel"></button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgServer" class="dlg-sheet">
+    <div class="dlg-head"><h2 data-i18n="serverEditor"></h2></div>
+    <div class="dlg-body">
+    <p id="srvError" class="form-error hidden" role="alert"></p>
+    <div class="form-grid">
+    <section class="form-group form-grid cols-2">
+    <h3 class="group-title span-all" data-i18n="secMain"></h3>
+      <label><span data-i18n="srvName"></span><input id="srvName" type="text"/></label>
+      <label><span data-i18n="srvFolder"></span><select id="srvFolder"></select></label>
+      <label><span data-i18n="srvHost"></span><input id="srvHost" type="text"/></label>
+      <label><span data-i18n="srvPort"></span><input id="srvPort" type="number" min="1" max="65535"/></label>
+      <label class="span-all"><span data-i18n="srvUser"></span><input id="srvUser" type="text"/></label>
+    </section>
+    <section class="form-group form-grid cols-2">
+    <h3 class="group-title span-all" data-i18n="secSSH"></h3>
+      <label id="rowAuth"><span data-i18n="srvAuth"></span><select id="srvAuth"></select></label>
+      <label id="rowPass"><span id="srvPassLabel" data-i18n="srvPassword"></span><input id="srvPass" type="password" data-i18n-placeholder="passKeep"/></label>
+      <label id="rowKey" class="span-all"><span data-i18n="srvKey"></span></label>
+      <div id="rowKeyBtns" class="row-flex span-all">
+        <input id="srvKey" type="text"/>
+        <button type="button" class="btn" data-action="pick-key" data-i18n="browse"></button>
+      </div>
+
+    </section>
+    </div>
+    </div>
+    <div class="dlg-actions server-dialog-actions">
+      <button type="button" class="btn" data-action="test-server" data-i18n="testConn"></button>
+      <button type="button" class="btn btn-primary" data-action="server-save" data-i18n="save"></button>
+      <button type="button" class="btn" data-action="server-cancel" data-i18n="cancel"></button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgPrompt">
+    <div class="dlg-head"><h2 id="dlgPromptTitle"></h2></div>
+    <div class="dlg-body"><input id="dlgPromptValue" type="text"/></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-primary" data-action="prompt-ok" data-i18n="save"></button>
+      <button type="button" class="btn" data-action="prompt-cancel" data-i18n="cancel"></button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgSSHQuestion">
+    <div class="dlg-head"><h2 data-i18n="serverQuestion"></h2></div>
+    <div class="dlg-body">
+      <p id="sshQuestionTarget" class="muted-hint"></p>
+      <p id="sshQuestionText" class="question-text"></p>
+      <label for="sshQuestionAnswer"><span data-i18n="serverQuestionAnswer"></span></label>
+      <input id="sshQuestionAnswer" type="password" autocomplete="off"/>
+      <p class="muted-hint" data-i18n="serverQuestionHint"></p>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn" id="sshQuestionUse" data-action="ssh-question-use" data-i18n="useConnectionPassword"></button>
+      <button type="button" class="btn btn-primary" data-action="ssh-question-answer" data-i18n="answer"></button>
+      <button type="button" class="btn" data-action="ssh-question-cancel" data-i18n="cancel"></button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgReconnectAuth">
+    <div class="dlg-head"><h2 data-i18n="authTitle"></h2></div>
+    <div class="dlg-body">
+      <p id="reconnectTarget" class="muted-hint"></p>
+      <p id="reconnectMessage" class="question-text"></p>
+      <label for="reconnectSecret"><span id="reconnectSecretLabel"></span></label>
+      <input id="reconnectSecret" type="password" autocomplete="off"/>
+      <label class="check-row"><input id="reconnectRemember" type="checkbox"/><span data-i18n="rememberSecret"></span></label>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-primary" data-action="reconnect-auth-submit" data-i18n="ctxConnect"></button>
+      <button type="button" class="btn" data-action="reconnect-auth-cancel" data-i18n="cancel"></button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgConfirm">
+    <div class="dlg-body"><p id="dlgConfirmText"></p></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-primary danger" data-action="confirm-yes" data-i18n="yes"></button>
+      <button type="button" class="btn" data-action="confirm-no" data-i18n="cancel"></button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgImport">
+    <div class="dlg-head"><h2 data-i18n="importTitle"></h2></div>
+    <div class="dlg-body">
+      <p class="muted-hint" data-i18n="importFormatsHint"></p>
+      <fieldset class="import-mode">
+        <label class="check-row"><input type="radio" name="importMode" id="importModeAppend" value="append" checked/> <span data-i18n="importAppend"></span></label>
+        <label class="check-row"><input type="radio" name="importMode" id="importModeReplace" value="replace"/> <span data-i18n="importReplace"></span></label>
+      </fieldset>
+      <div id="importDupBlock">
+        <p class="muted-hint" data-i18n="importDupHint"></p>
+        <label class="check-row"><input type="radio" name="importDup" id="importDupAsk" value="ask" checked/> <span data-i18n="importDupAsk"></span></label>
+        <label class="check-row"><input type="radio" name="importDup" id="importDupSkip" value="skip"/> <span data-i18n="importDupSkip"></span></label>
+        <label class="check-row"><input type="radio" name="importDup" id="importDupAdd" value="add"/> <span data-i18n="importDupAdd"></span></label>
+        <label class="check-row"><input type="radio" name="importDup" id="importDupOverwrite" value="overwrite"/> <span data-i18n="importDupOverwrite"></span></label>
+      </div>
+      <p id="importPreviewLine" class="muted-hint hidden"></p>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-primary" data-action="import-pick" data-i18n="importPickFile"></button>
+      <button type="button" class="btn" data-action="import-cancel" data-i18n="cancel"></button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgImportDup">
+    <div class="dlg-head"><h2 data-i18n="importDupTitle"></h2></div>
+    <div class="dlg-body"><p id="importDupText"></p></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn" data-action="import-dup-skip" data-i18n="importDupSkip"></button>
+      <button type="button" class="btn" data-action="import-dup-add" data-i18n="importDupAdd"></button>
+      <button type="button" class="btn btn-primary" data-action="import-dup-overwrite" data-i18n="importDupOverwrite"></button>
+      <button type="button" class="btn" data-action="import-dup-cancel" data-i18n="cancel"></button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgError">
+    <div class="dlg-head"><h2 id="errorTitle"></h2></div>
+    <div class="dlg-body"><p id="errorMessage"></p><pre id="errorDetails" class="error-details" tabindex="0"></pre></div>
+    <div class="dlg-actions"><button type="button" class="btn btn-primary" data-action="error-close" data-i18n="close"></button></div>
+  </dialog>
+  <dialog id="dlgAbout">
+    <div class="dlg-head"><h2>NephilTerm</h2></div>
+    <div class="dlg-body about-body">
+      <p id="aboutVersion"></p>
+      <p id="aboutCopyright"></p>
+      <p>MIT License</p>
+      <p><span data-i18n="projectRepository"></span><br/><a id="aboutRepository" data-action="about-repository" href="#"></a></p>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn" data-action="about-licenses" data-i18n="licenses"></button>
+      <button type="button" class="btn btn-primary" data-action="about-close" data-i18n="close"></button>
+    </div>
+  </dialog>
+  <dialog id="dlgLicenses" class="dlg-wide">
+    <div class="dlg-head"><h2 data-i18n="licenses"></h2></div>
+    <div class="dlg-body"><pre id="licenseText" tabindex="0"></pre></div>
+    <div class="dlg-actions"><button type="button" class="btn btn-primary" data-action="licenses-close" data-i18n="close"></button></div>
+  </dialog>
+
+  <script src="vendor/xterm.min.js"></script>
+  <script src="vendor/addon-fit.min.js"></script>
+  
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "NephilTerm",
+  "outputfilename": "NephilTerm",
+  "author": {
+    "name": "Hyacinth55"
+  },
+  "info": {
+    "companyName": "Hyacinth55",
+    "productName": "NephilTerm",
+    "productVersion": "1.0",
+    "copyright": "Copyright (c) 2026 Hyacinth55",
+    "comments": "SSH terminal client for Windows | https://github.com/Hyacinth55/NephilTerm"
+  },
+  "wailsjsdir": "build"
+}
