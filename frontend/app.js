@@ -152,6 +152,7 @@ const MONO_FONTS = [
   DEFAULT_TERMINAL_FONT, "Cascadia Mono", "Cascadia Code", "Consolas", "Lucida Console", "Courier New",
   "JetBrains Mono", "Fira Code", "Source Code Pro", "IBM Plex Mono", "Ubuntu Mono",
 ];
+let availableTerminalFonts = [DEFAULT_TERMINAL_FONT];
 
 const TERM_THEMES = {
   dark: {background:"#000000",foreground:"#ececec",cursor:"#b4b4c0",cursorAccent:"#000000",selectionBackground:"#4b505b",black:"#000000",brightBlack:"#363636",red:"#ff6060",brightRed:"#ff8080",green:"#60ff60",brightGreen:"#80ff80",yellow:"#ffff36",brightYellow:"#ffff80",blue:"#6060ff",brightBlue:"#8080ff",magenta:"#ff36ff",brightMagenta:"#ff80ff",cyan:"#36ffff",brightCyan:"#80ffff",white:"#ececec",brightWhite:"#ffffff"},
@@ -307,9 +308,41 @@ async function preloadTerminalFonts(){
   ]);
   await document.fonts.ready;
 }
+function terminalFontStack(name) {
+  return name===DEFAULT_TERMINAL_FONT ? '"Nephil DejaVu Mono", monospace' : `"${name.replaceAll('"','')}", "Nephil DejaVu Mono", monospace`;
+}
+function refreshAvailableTerminalFonts(current) {
+  const candidates = MONO_FONTS.includes(current) || !current ? MONO_FONTS : [...MONO_FONTS, current];
+  availableTerminalFonts = [DEFAULT_TERMINAL_FONT];
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 800; canvas.height = 75;
+    const ctx = canvas.getContext("2d", {willReadFrequently:true});
+    if (!ctx) return;
+    // The font API reports missing system fonts as loaded. Compare the actual
+    // rendered glyphs, not just character widths (monospace fonts can match).
+    const glyphs = "W@#&il1O0 0123456789 ЖфБю ┌─┐";
+    const pixels = name => {
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.font = `400 24px ${terminalFontStack(name)}`;
+      ctx.fillText(glyphs,2,27);
+      ctx.font = `700 24px ${terminalFontStack(name)}`;
+      ctx.fillText(glyphs,2,59);
+      return ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    };
+    const fallback = pixels(DEFAULT_TERMINAL_FONT);
+    for (const name of candidates) {
+      if (name===DEFAULT_TERMINAL_FONT) continue;
+      if (pixels(name).some((value,index)=>value!==fallback[index])) availableTerminalFonts.push(name);
+    }
+  } catch {
+    // Without a reliable rendering check, only the bundled font is guaranteed.
+    availableTerminalFonts = [DEFAULT_TERMINAL_FONT];
+  }
+}
 function termOpts(settings=state.settings) {
-  const chosen=settings.fontFamily||DEFAULT_TERMINAL_FONT;
-  const family=chosen===DEFAULT_TERMINAL_FONT ? '"Nephil DejaVu Mono", monospace' : `"${chosen.replaceAll('"','')}", "Nephil DejaVu Mono", monospace`;
+  const chosen=availableTerminalFonts.includes(settings.fontFamily)?settings.fontFamily:DEFAULT_TERMINAL_FONT;
+  const family=terminalFontStack(chosen);
   const theme={...(TERM_THEMES[settings.termTheme]||TERM_THEMES.dark)};
   const background=TERM_BACKGROUNDS[settings.termBackground];
   const lightBackground=background==="#ffffff"||(!background&&settings.termTheme==="light");
@@ -342,14 +375,9 @@ function populateFontSelect(current) {
   const sel = document.getElementById("setFontFamily");
   if (!sel) return;
   sel.innerHTML = "";
-  const cur = current || DEFAULT_TERMINAL_FONT;
-  if (!MONO_FONTS.includes(cur)) {
-    const o = document.createElement("option");
-    o.value = cur;
-    o.textContent = cur;
-    sel.appendChild(o);
-  }
-  for (const f of MONO_FONTS) {
+  refreshAvailableTerminalFonts(current);
+  const cur = availableTerminalFonts.includes(current) ? current : DEFAULT_TERMINAL_FONT;
+  for (const f of availableTerminalFonts) {
     const o = document.createElement("option");
     o.value = f;
     o.textContent = f === DEFAULT_TERMINAL_FONT ? f+(state.settings.language==="en"?" (built-in)":" (встроенный)") : f;
@@ -800,6 +828,7 @@ async function loadState(initial=false) {
   state.defaultLogDir = info.defaultLogDirectory || "";
   const wasCollapsed=state.settings.panelCollapsed;
   state.settings = data.settings || {};
+  refreshAvailableTerminalFonts(state.settings.fontFamily);
   state.settings.panelCollapsed=initial?false:!!wasCollapsed;
   state.folders = data.folders || [];
   state.profiles = data.profiles || [];
