@@ -328,6 +328,15 @@ func (a *App) SftpDownloadFolder(sessionID, remoteFolder, localParent, transferI
 func (a *App) SftpUploadFolder(sessionID, localFolder, remoteParent, transferID string, overwrite bool) (FolderTransferResult, error) {
 	return SftpUploadFolder(a.ssh, sessionID, localFolder, remoteParent, overwrite, a.folderProgress(sessionID, transferID))
 }
+func (a *App) SftpLocalList(directory string) (SFTPDirectory, error) {
+	return localSftpList(directory)
+}
+func (a *App) SftpPreviewTransfer(sessionID, direction string, sources []string, destination string, saveAs bool) (TransferPreview, error) {
+	return SftpPreviewTransfer(a.ssh, sessionID, direction, sources, destination, saveAs)
+}
+func (a *App) SftpBatchTransfer(sessionID, direction string, sources []string, destination string, saveAs bool, token string, replace []string, transferID string) (FolderTransferResult, error) {
+	return SftpBatchTransfer(a.ssh, sessionID, direction, sources, destination, saveAs, token, replace, a.folderProgress(sessionID, transferID))
+}
 func (a *App) PickFolder() (string, error) {
 	title := "Выберите папку"
 	if a.store != nil && a.store.GetSnapshot().Settings.Language == "en" {

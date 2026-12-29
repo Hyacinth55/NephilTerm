@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -34,8 +36,9 @@ func sftpClient(sessionID string, sshm *SSHManager) (*sftp.Client, error) {
 }
 
 type SFTPDirectory struct {
-	Path  string     `json:"path"`
-	Items []SFTPItem `json:"items"`
+	Path   string     `json:"path"`
+	Parent string     `json:"parent,omitempty"`
+	Items  []SFTPItem `json:"items"`
 }
 
 func SftpList(sshm *SSHManager, sessionID, remoteDir string) ([]SFTPItem, error) {
@@ -343,11 +346,12 @@ func SftpChmod(sshm *SSHManager, sessionID, remotePath, mode string) error {
 // never delete unrelated files, follow source symlinks or replace a directory
 // with a file. Each file is first transferred to a temporary sibling.
 type FolderTransferResult struct {
-	Files        int      `json:"files"`
-	Directories  int      `json:"directories"`
-	Bytes        int64    `json:"bytes"`
-	Skipped      int      `json:"skipped"`
-	SkippedPaths []string `json:"skippedPaths"`
+	Files            int      `json:"files"`
+	Directories      int      `json:"directories"`
+	Bytes            int64    `json:"bytes"`
+	Skipped          int      `json:"skipped"`
+	SkippedPaths     []string `json:"skippedPaths"`
+	SkippedConflicts int      `json:"skippedConflicts"`
 }
 type FolderTransferProgress struct {
 	Phase      string `json:"phase"`
@@ -361,6 +365,7 @@ type folderEntry struct {
 	rel  string // slash-separated path relative to the source root
 	dir  bool
 	size int64
+	info fs.FileInfo
 }
 type folderPlan struct {
 	entries  []folderEntry
@@ -371,7 +376,7 @@ type folderPlan struct {
 }
 
 func (p *folderPlan) add(rel string, info fs.FileInfo) {
-	p.entries = append(p.entries, folderEntry{rel: rel, dir: info.IsDir(), size: info.Size()})
+	p.entries = append(p.entries, folderEntry{rel: rel, dir: info.IsDir(), size: info.Size(), info: info})
 	if !info.IsDir() {
 		p.files++
 		p.bytes += info.Size()
@@ -593,7 +598,12 @@ func ensureRemoteFolder(cl *sftp.Client, remote string, overwrite bool) error {
 	}
 	return cl.Mkdir(remote)
 }
-func copyFolderFileToLocal(cl *sftp.Client, remote string, root *os.Root, rel string, size int64, overwrite bool, m *folderMeter) error {
+func copyFolderFileToLocal(cl *sftp.Client, remote string, root *os.Root, rel string, size int64, overwrite bool, m *folderMeter, approved ...fs.FileInfo) error {
+	if len(approved) > 0 {
+		if err := checkApprovedLocal(root, rel, approved[0]); err != nil {
+			return err
+		}
+	}
 	info, err := cl.Lstat(remote)
 	if err != nil {
 		return err
@@ -629,6 +639,11 @@ func copyFolderFileToLocal(cl *sftp.Client, remote string, root *os.Root, rel st
 	if closeErr != nil {
 		return closeErr
 	}
+	if len(approved) > 0 {
+		if err := checkApprovedLocal(root, rel, approved[0]); err != nil {
+			return err
+		}
+	}
 	existing, e := root.Lstat(rel)
 	if err := checkFolderDestination(existing, e, false, overwrite, rel); err != nil {
 		return err
@@ -659,7 +674,7 @@ func copyFolderFileToLocal(cl *sftp.Client, remote string, root *os.Root, rel st
 	}
 	return nil
 }
-func copyFolderFileToRemote(root *os.Root, rel string, cl *sftp.Client, remote string, size int64, overwrite bool, m *folderMeter) error {
+func copyFolderFileToRemote(root *os.Root, rel string, cl *sftp.Client, remote string, size int64, overwrite bool, m *folderMeter, approved ...fs.FileInfo) error {
 	info, err := root.Lstat(rel)
 	if err != nil {
 		return err
@@ -685,6 +700,11 @@ func copyFolderFileToRemote(root *os.Root, rel string, cl *sftp.Client, remote s
 	existing, err := remoteUploadDestination(cl, remote, overwrite)
 	if err != nil {
 		return err
+	}
+	if len(approved) > 0 {
+		if err := sameRemoteUploadDestination(cl, remote, approved[0]); err != nil {
+			return err
+		}
 	}
 	temp := path.Join(path.Dir(remote), ".nephilterm-upload-"+newID())
 	dst, err := cl.OpenFile(temp, os.O_CREATE|os.O_WRONLY|os.O_EXCL)
@@ -879,5 +899,416 @@ func SftpUploadFolder(sshm *SSHManager, sessionID, localFolder, remoteParent str
 	}
 	m.progress.Phase = "done"
 	m.report(true)
+	return result, nil
+}
+
+// A transfer is previewed before any writes. The same plan must still be valid
+// when it is executed; an overwrite authorizes only the file shown in preview.
+type TransferFileInfo struct {
+	Path      string `json:"path"`
+	Size      int64  `json:"size"`
+	Mtime     int64  `json:"mtime"`
+	MtimeNano int64  `json:"mtimeNano"`
+	Mode      string `json:"mode"`
+	IsDir     bool   `json:"isDir"`
+	UID       uint32 `json:"uid"`
+	GID       uint32 `json:"gid"`
+	Remote    bool   `json:"remote"`
+}
+type TransferConflict struct {
+	Source      TransferFileInfo `json:"source"`
+	Destination TransferFileInfo `json:"destination"`
+}
+type TransferPreview struct {
+	Token      string             `json:"token"`
+	Conflicts  []TransferConflict `json:"conflicts"`
+	TotalFiles int                `json:"totalFiles"`
+	TotalBytes int64              `json:"totalBytes"`
+}
+type batchEntry struct {
+	source, destination string
+	src, dst            fs.FileInfo
+	localRoot, localRel string
+	rootInfo            fs.FileInfo
+}
+type batchPlan struct {
+	entries      []batchEntry
+	preview      TransferPreview
+	skipped      int
+	skippedPaths []string
+	localParent  string
+	upload       bool
+}
+
+func transferInfo(name string, info fs.FileInfo, remote bool) TransferFileInfo {
+	out := TransferFileInfo{Path: name, Remote: remote}
+	if info == nil {
+		return out
+	}
+	out.Size = info.Size()
+	out.IsDir = info.IsDir()
+	out.Mtime = info.ModTime().Unix()
+	out.MtimeNano = info.ModTime().UnixNano()
+	out.Mode = info.Mode().String()
+	if stat, ok := info.Sys().(*sftp.FileStat); ok && stat != nil {
+		out.UID = stat.UID
+		out.GID = stat.GID
+	}
+	return out
+}
+func checkApprovedLocal(root *os.Root, rel string, approved fs.FileInfo) error {
+	info, err := root.Lstat(rel)
+	if approved == nil && os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil || approved == nil || !os.SameFile(info, approved) || info.Size() != approved.Size() || !info.ModTime().Equal(approved.ModTime()) || info.Mode() != approved.Mode() {
+		return fmt.Errorf("DESTINATION_CHANGED: %s", rel)
+	}
+	return nil
+}
+func localSftpList(dir string) (SFTPDirectory, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return SFTPDirectory{}, err
+	}
+	items, err := os.ReadDir(dir)
+	if err != nil {
+		return SFTPDirectory{}, err
+	}
+	out := SFTPDirectory{Path: dir, Items: []SFTPItem{}}
+	if parent := filepath.Dir(dir); parent != dir {
+		out.Parent = parent
+	}
+	for _, item := range items {
+		info, err := item.Info()
+		if err != nil {
+			return SFTPDirectory{}, err
+		}
+		if !usableFolderEntry(info) {
+			continue
+		}
+		out.Items = append(out.Items, SFTPItem{Name: info.Name(), Path: filepath.Join(dir, info.Name()), IsDir: info.IsDir(), Size: info.Size(), Mode: info.Mode().String(), Mtime: info.ModTime().Unix()})
+	}
+	return out, nil
+}
+func buildBatchPlan(cl *sftp.Client, direction string, sources []string, destination string, saveAs bool) (batchPlan, error) {
+	p := batchPlan{upload: direction == "upload", preview: TransferPreview{Conflicts: []TransferConflict{}}}
+	if (direction != "upload" && direction != "download") || len(sources) == 0 || saveAs && (p.upload || len(sources) != 1) {
+		return p, fmt.Errorf("invalid transfer selection")
+	}
+	var err error
+	var localRoot *os.Root
+	if p.upload {
+		destination, err = cl.RealPath(destination)
+	} else {
+		destination, err = filepath.Abs(destination)
+		if err == nil {
+			p.localParent = destination
+			if saveAs {
+				if !windowsFolderComponent(filepath.Base(destination)) {
+					return p, fmt.Errorf("WINDOWS_NAME: %s", destination)
+				}
+				p.localParent = filepath.Dir(destination)
+			}
+			localRoot, err = os.OpenRoot(p.localParent)
+			if err == nil {
+				defer localRoot.Close()
+			}
+		}
+	}
+	if err != nil {
+		return p, err
+	}
+	seen := map[string]bool{}
+	// The digest includes the exact paths, sizes, nanosecond timestamps and modes
+	// of all sources and existing destinations, including remote ownership.
+	hash := sha256.New()
+	encoder := json.NewEncoder(hash)
+	if err = encoder.Encode(direction); err != nil {
+		return p, err
+	}
+	for _, source := range sources {
+		var info fs.FileInfo
+		var base string
+		var plan folderPlan
+		var sourceRoot string
+		var rootInfo fs.FileInfo
+		if p.upload {
+			source, err = filepath.Abs(source)
+			if err == nil {
+				info, err = os.Lstat(source)
+			}
+			base = filepath.Base(source)
+		} else {
+			if !path.IsAbs(source) {
+				return p, fmt.Errorf("invalid remote path: %s", source)
+			}
+			source = path.Clean(source)
+			base = path.Base(source)
+			info, err = cl.Lstat(source)
+		}
+		if err != nil {
+			return p, err
+		}
+		if !usableFolderEntry(info) || !folderComponent(base) || p.upload && base == filepath.VolumeName(source) {
+			return p, fmt.Errorf("invalid source: %s", source)
+		}
+		if !p.upload && !windowsFolderComponent(base) {
+			return p, fmt.Errorf("WINDOWS_NAME: %s", base)
+		}
+		if saveAs && info.IsDir() {
+			return p, fmt.Errorf("invalid file destination")
+		}
+		if p.upload {
+			sourceRoot = filepath.Dir(source)
+			if info.IsDir() {
+				sourceRoot = source
+			}
+			rootInfo, err = os.Stat(sourceRoot)
+			if err != nil {
+				return p, err
+			}
+		}
+		if info.IsDir() {
+			if p.upload {
+				root, e := os.OpenRoot(source)
+				if e != nil {
+					return p, e
+				}
+				opened, e := root.Stat(".")
+				if e != nil || !os.SameFile(info, opened) {
+					root.Close()
+					return p, fmt.Errorf("SOURCE_CHANGED: %s", source)
+				}
+				plan, err = scanLocalFolder(root)
+				root.Close()
+			} else {
+				plan, err = scanRemoteFolder(cl, source)
+			}
+			if err != nil {
+				return p, err
+			}
+		} else {
+			plan.add(".", info)
+		}
+		p.skipped += plan.skipped
+		for _, rel := range plan.examples {
+			if len(p.skippedPaths) < 10 {
+				p.skippedPaths = append(p.skippedPaths, source+" / "+rel)
+			}
+		}
+		for _, entry := range plan.entries {
+			src, dst := source, destination
+			if p.upload {
+				src = filepath.Join(source, filepath.FromSlash(entry.rel))
+				dst = path.Join(destination, base, entry.rel)
+			} else {
+				src = path.Join(source, entry.rel)
+				if !saveAs {
+					dst = filepath.Join(destination, base, filepath.FromSlash(entry.rel))
+				}
+			}
+			key := dst
+			if !p.upload {
+				key = strings.ToLower(key)
+			}
+			if seen[key] {
+				return p, fmt.Errorf("DESTINATION_CONFLICT: %s", dst)
+			}
+			seen[key] = true
+			var dest fs.FileInfo
+			if p.upload {
+				dest, err = cl.Lstat(dst)
+			} else {
+				rel, e := filepath.Rel(p.localParent, dst)
+				if e != nil {
+					return p, e
+				}
+				dest, err = localRoot.Lstat(rel)
+			}
+			if os.IsNotExist(err) {
+				dest = nil
+				err = nil
+			}
+			if err != nil {
+				return p, err
+			}
+			if dest != nil && (!usableFolderEntry(dest) || entry.dir != dest.IsDir()) {
+				return p, fmt.Errorf("DESTINATION_CONFLICT: %s", dst)
+			}
+			item := batchEntry{source: src, destination: dst, src: entry.info, dst: dest, localRoot: sourceRoot, rootInfo: rootInfo}
+			if p.upload {
+				item.localRel, err = filepath.Rel(sourceRoot, src)
+				if err != nil {
+					return p, err
+				}
+			}
+			p.entries = append(p.entries, item)
+			sourceMeta := transferInfo(src, entry.info, !p.upload)
+			var destMeta *TransferFileInfo
+			if dest != nil {
+				v := transferInfo(dst, dest, p.upload)
+				destMeta = &v
+			}
+			if err = encoder.Encode(struct {
+				Source          TransferFileInfo
+				DestinationPath string
+				Destination     *TransferFileInfo
+			}{sourceMeta, dst, destMeta}); err != nil {
+				return p, err
+			}
+			if !entry.dir {
+				p.preview.TotalFiles++
+				p.preview.TotalBytes += entry.size
+				if destMeta != nil {
+					p.preview.Conflicts = append(p.preview.Conflicts, TransferConflict{sourceMeta, *destMeta})
+				}
+			}
+		}
+	}
+	p.preview.Token = fmt.Sprintf("%x", hash.Sum(nil))
+	return p, nil
+}
+func SftpPreviewTransfer(sshm *SSHManager, sessionID, direction string, sources []string, destination string, saveAs bool) (TransferPreview, error) {
+	cl, err := sftpClient(sessionID, sshm)
+	if err != nil {
+		return TransferPreview{}, err
+	}
+	defer cl.Close()
+	plan, err := buildBatchPlan(cl, direction, sources, destination, saveAs)
+	return plan.preview, err
+}
+func SftpBatchTransfer(sshm *SSHManager, sessionID, direction string, sources []string, destination string, saveAs bool, token string, replace []string, progress func(FolderTransferProgress)) (FolderTransferResult, error) {
+	cl, err := sftpClient(sessionID, sshm)
+	if err != nil {
+		return FolderTransferResult{}, err
+	}
+	defer cl.Close()
+	return executeBatchTransfer(cl, direction, sources, destination, saveAs, token, replace, progress)
+}
+func executeBatchTransfer(cl *sftp.Client, direction string, sources []string, destination string, saveAs bool, token string, replace []string, progress func(FolderTransferProgress)) (FolderTransferResult, error) {
+	var result FolderTransferResult
+	meter := &folderMeter{emit: progress}
+	meter.progress.Phase = "scan"
+	meter.report(true)
+	plan, err := buildBatchPlan(cl, direction, sources, destination, saveAs)
+	if err != nil {
+		return result, err
+	}
+	if plan.preview.Token != token {
+		return result, fmt.Errorf("TRANSFER_CHANGED: %s", destination)
+	}
+	allowed := map[string]bool{}
+	for _, name := range replace {
+		allowed[name] = true
+	}
+	var totals folderPlan
+	for _, entry := range plan.entries {
+		if entry.src.IsDir() {
+			continue
+		}
+		if entry.dst != nil && !allowed[entry.destination] {
+			result.SkippedConflicts++
+			continue
+		}
+		if plan.upload && entry.dst != nil {
+			if _, err := remoteUploadDestination(cl, entry.destination, true); err != nil {
+				return result, err
+			}
+		}
+		totals.files++
+		totals.bytes += entry.src.Size()
+	}
+	result.Skipped = plan.skipped
+	result.SkippedPaths = plan.skippedPaths
+	var localRoot *os.Root
+	if !plan.upload {
+		localRoot, err = os.OpenRoot(plan.localParent)
+		if err != nil {
+			return result, err
+		}
+		defer localRoot.Close()
+	}
+	meter.begin(totals)
+	var uploadRoot *os.Root
+	var uploadRootPath string
+	defer func() {
+		if uploadRoot != nil {
+			uploadRoot.Close()
+		}
+	}()
+	for _, entry := range plan.entries {
+		if !entry.src.IsDir() && entry.dst != nil && !allowed[entry.destination] {
+			continue
+		}
+		var current fs.FileInfo
+		if plan.upload {
+			if uploadRoot == nil || uploadRootPath != entry.localRoot {
+				if uploadRoot != nil {
+					uploadRoot.Close()
+					uploadRoot = nil
+				}
+				uploadRoot, err = os.OpenRoot(entry.localRoot)
+				if err != nil {
+					return result, err
+				}
+				opened, e := uploadRoot.Stat(".")
+				if e != nil || !os.SameFile(entry.rootInfo, opened) {
+					return result, fmt.Errorf("SOURCE_CHANGED: %s", entry.localRoot)
+				}
+				uploadRootPath = entry.localRoot
+			}
+			current, err = uploadRoot.Lstat(entry.localRel)
+			if err == nil && !os.SameFile(current, entry.src) {
+				return result, fmt.Errorf("SOURCE_CHANGED: %s", entry.source)
+			}
+		} else {
+			current, err = cl.Lstat(entry.source)
+		}
+		if err != nil {
+			return result, err
+		}
+		if !usableFolderEntry(current) || current.IsDir() != entry.src.IsDir() || !current.IsDir() && (current.Size() != entry.src.Size() || !current.ModTime().Equal(entry.src.ModTime()) || current.Mode() != entry.src.Mode()) {
+			return result, fmt.Errorf("SOURCE_CHANGED: %s", entry.source)
+		}
+		if entry.src.IsDir() {
+			if plan.upload {
+				if err = checkRemoteCanonical(cl, path.Dir(entry.destination)); err == nil {
+					err = ensureRemoteFolder(cl, entry.destination, entry.dst != nil)
+				}
+			} else {
+				if err = checkRemoteCanonical(cl, entry.source); err == nil {
+					rel, e := filepath.Rel(plan.localParent, entry.destination)
+					if e != nil {
+						return result, e
+					}
+					err = ensureLocalFolder(localRoot, rel, entry.dst != nil)
+				}
+			}
+			if err != nil {
+				return result, err
+			}
+			result.Directories++
+			continue
+		}
+		meter.start(entry.source)
+		if plan.upload {
+			err = copyFolderFileToRemote(uploadRoot, entry.localRel, cl, entry.destination, entry.src.Size(), entry.dst != nil, meter, entry.dst)
+		} else {
+			rel, e := filepath.Rel(plan.localParent, entry.destination)
+			if e != nil {
+				return result, e
+			}
+			err = copyFolderFileToLocal(cl, entry.source, localRoot, rel, entry.src.Size(), entry.dst != nil, meter, entry.dst)
+		}
+		if err != nil {
+			return result, err
+		}
+		result.Files++
+		result.Bytes += entry.src.Size()
+		meter.complete()
+	}
+	meter.progress.Phase = "done"
+	meter.report(true)
 	return result, nil
 }

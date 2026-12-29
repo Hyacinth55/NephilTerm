@@ -297,6 +297,41 @@
     </div>
   </dialog>
 
+  <dialog id="dlgSftpConflict" class="dlg-wide">
+    <form method="dialog">
+      <div class="dlg-head"><h2 data-i18n="transferConflict"></h2><p id="conflictCount" class="muted-hint"></p></div>
+      <div class="dlg-body">
+        <div class="transfer-compare">
+          <section><h3 data-i18n="transferSource"></h3><div id="conflictSource"></div></section>
+          <section><h3 data-i18n="transferDestination"></h3><div id="conflictDestination"></div></section>
+        </div>
+        <label class="check-row conflict-all"><input id="conflictAll" type="checkbox"/><span data-i18n="transferApplyAll"></span></label>
+      </div>
+      <div class="dlg-actions">
+        <button class="btn" value="cancel" autofocus data-i18n="cancel"></button>
+        <button class="btn" value="skip" data-i18n="transferSkip"></button>
+        <button class="btn btn-primary" value="replace" data-i18n="transferReplace"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dlgSftpLocal" class="dlg-wide">
+    <form method="dialog">
+      <div class="dlg-head"><h2 data-i18n="transferLocalTitle"></h2></div>
+      <div class="dlg-body local-sftp-body">
+        <div class="row-flex"><div id="localSftpPath" class="sftp-path"></div><button id="localSftpBrowse" class="btn" autofocus type="button" data-i18n="transferBrowse"></button></div>
+        <p class="muted-hint" data-i18n="transferSelectHint"></p>
+        <p id="localSftpError" class="panel-error hidden" role="alert"></p>
+        <div class="local-sftp-scroll">
+          <table class="sftp-table"><thead><tr><th data-i18n="colName"></th><th data-i18n="colSize"></th><th data-i18n="colDate"></th></tr></thead><tbody id="localSftpBody"></tbody></table>
+        </div>
+      </div>
+      <div class="dlg-actions">
+        <button class="btn" value="cancel" data-i18n="cancel"></button>
+        <button class="btn btn-primary" id="localSftpSubmit" value="upload" disabled data-i18n="upload"></button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="dlgImport">
     <div class="dlg-head"><h2 data-i18n="importTitle"></h2></div>
     <div class="dlg-body">

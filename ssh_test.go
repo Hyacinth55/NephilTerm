@@ -21,6 +21,7 @@ import (
 	"math/big"
 	"net"
 	"os"
+	"path"
 	"path/filepath"
 	goruntime "runtime"
 	"strconv"
@@ -460,6 +461,7 @@ func TestSessionConnectOutputReconnectSFTP(t *testing.T) {
 	}
 
 	exerciseFolderTransfers(t, m, id, root)
+	exerciseBatchTransfers(t, m, id, root)
 
 	// Disable recording while the SSH session is still connected, then
 	// send terminal input and verify the echoed output never reaches disk.
@@ -1704,4 +1706,138 @@ func TestReleaseMetadataAndLicenses(t *testing.T) {
 			t.Fatalf("license absent from distribution: %s", name)
 		}
 	}
+}
+
+func exerciseBatchTransfers(t *testing.T, m *SSHManager, id, remoteRoot string) {
+	t.Helper()
+	local := t.TempDir()
+	write := func(name string, data []byte) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(name), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(name string, expected []byte) {
+		t.Helper()
+		got, err := os.ReadFile(name)
+		if err != nil || !bytes.Equal(got, expected) {
+			t.Fatalf("file %s: len=%d, error %v", name, len(got), err)
+		}
+	}
+	expectDir := func(name string) {
+		t.Helper()
+		info, err := os.Stat(name)
+		if err != nil || !info.IsDir() {
+			t.Fatalf("directory %s: %v", name, err)
+		}
+	}
+	file := filepath.Join(local, "batch-single.txt")
+	folder := filepath.Join(local, "batch-folder")
+	newFile := filepath.Join(folder, "nested", "new.txt")
+	keepFile := filepath.Join(folder, "nested", "keep.txt")
+	payload := bytes.Repeat([]byte("batch payload"), 150000)
+	write(file, payload)
+	write(newFile, []byte("new"))
+	write(keepFile, []byte("not replacing"))
+	if err := os.MkdirAll(filepath.Join(folder, "empty"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	remoteFile := filepath.Join(remoteRoot, "batch-single.txt")
+	remoteFolder := filepath.Join(remoteRoot, "batch-folder")
+	remoteKeep := filepath.Join(remoteFolder, "nested", "keep.txt")
+	write(remoteFile, []byte("old"))
+	write(remoteKeep, []byte("keep original"))
+	write(filepath.Join(remoteFolder, "unrelated.txt"), []byte("unrelated"))
+	if goruntime.GOOS != "windows" {
+		if err := os.Chmod(remoteFile, 0751); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldInfo, err := os.Stat(remoteFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := SftpListDirectory(m, id, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := []string{file, folder}
+	preview, err := SftpPreviewTransfer(m, id, "upload", sources, listed.Path, false)
+	if err != nil || len(preview.Conflicts) != 2 || preview.TotalFiles != 3 || preview.TotalBytes != int64(len(payload)+len("new")+len("not replacing")) {
+		t.Fatalf("upload preview %+v: %v", preview, err)
+	}
+	if preview.Conflicts[0].Source.Path != file || preview.Conflicts[0].Destination.Path != path.Join(listed.Path, "batch-single.txt") || preview.Conflicts[0].Destination.Size != 3 || preview.Conflicts[0].Source.Size != int64(len(payload)) {
+		t.Fatalf("incorrect comparison %+v", preview.Conflicts[0])
+	}
+	check(remoteFile, []byte("old"))
+	check(remoteKeep, []byte("keep original"))
+	// A change after preview must reject the entire batch before copying anything.
+	write(remoteFile, []byte("changed on remote"))
+	if _, err = SftpBatchTransfer(m, id, "upload", sources, listed.Path, false, preview.Token, []string{preview.Conflicts[0].Destination.Path}, nil); err == nil || !strings.Contains(err.Error(), "TRANSFER_CHANGED") {
+		t.Fatalf("stale upload preview: %v", err)
+	}
+	check(remoteFile, []byte("changed on remote"))
+	if _, err = os.Stat(filepath.Join(remoteFolder, "nested", "new.txt")); !os.IsNotExist(err) {
+		t.Fatal("stale preview created new file")
+	}
+	preview, err = SftpPreviewTransfer(m, id, "upload", sources, listed.Path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var progress []FolderTransferProgress
+	result, err := SftpBatchTransfer(m, id, "upload", sources, listed.Path, false, preview.Token, []string{preview.Conflicts[0].Destination.Path}, func(p FolderTransferProgress) { progress = append(progress, p) })
+	if err != nil || result.Files != 2 || result.SkippedConflicts != 1 || result.Bytes != int64(len(payload)+3) {
+		t.Fatalf("upload %+v: %v", result, err)
+	}
+	last := progress[len(progress)-1]
+	if last.Phase != "done" || last.Files != 2 || last.TotalFiles != 2 || last.Bytes != result.Bytes || last.TotalBytes != result.Bytes {
+		t.Fatalf("upload progress %+v", progress)
+	}
+	check(remoteFile, payload)
+	check(remoteKeep, []byte("keep original"))
+	check(filepath.Join(remoteFolder, "nested", "new.txt"), []byte("new"))
+	check(filepath.Join(remoteFolder, "unrelated.txt"), []byte("unrelated"))
+	expectDir(filepath.Join(remoteFolder, "empty"))
+	after, err := os.Stat(remoteFile)
+	if err != nil || after.Mode() != oldInfo.Mode() {
+		t.Fatalf("replacement mode: %v / %v", after, err)
+	}
+	// Mixed download, replace an existing file, skip another; unrelated files remain.
+	download := t.TempDir()
+	downloadFile := filepath.Join(download, "batch-single.txt")
+	downloadKeep := filepath.Join(download, "batch-folder", "nested", "keep.txt")
+	write(downloadFile, []byte("old download"))
+	write(downloadKeep, []byte("local unchanged"))
+	remoteSources := []string{path.Join(listed.Path, "batch-single.txt"), path.Join(listed.Path, "batch-folder")}
+	preview, err = SftpPreviewTransfer(m, id, "download", remoteSources, download, false)
+	if err != nil || len(preview.Conflicts) != 2 || preview.TotalFiles != 4 {
+		t.Fatalf("download preview %+v: %v", preview, err)
+	}
+	progress = nil
+	result, err = SftpBatchTransfer(m, id, "download", remoteSources, download, false, preview.Token, []string{preview.Conflicts[0].Destination.Path}, func(p FolderTransferProgress) { progress = append(progress, p) })
+	if err != nil || result.Files != 3 || result.SkippedConflicts != 1 {
+		t.Fatalf("download %+v: %v", result, err)
+	}
+	last = progress[len(progress)-1]
+	if last.Phase != "done" || last.TotalFiles != 3 || last.Files != 3 || last.Bytes != result.Bytes || last.TotalBytes != result.Bytes {
+		t.Fatalf("download progress %+v", progress)
+	}
+	check(downloadFile, payload)
+	check(downloadKeep, []byte("local unchanged"))
+	check(filepath.Join(download, "batch-folder", "nested", "new.txt"), []byte("new"))
+	expectDir(filepath.Join(download, "batch-folder", "empty"))
+	// Preserve the single-file Save As workflow with an independent destination filename.
+	saveAs := filepath.Join(download, "renamed.txt")
+	preview, err = SftpPreviewTransfer(m, id, "download", remoteSources[:1], saveAs, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err = SftpBatchTransfer(m, id, "download", remoteSources[:1], saveAs, true, preview.Token, nil, nil)
+	if err != nil || result.Files != 1 || result.Bytes != int64(len(payload)) {
+		t.Fatalf("save as %+v %v", result, err)
+	}
+	check(saveAs, payload)
 }

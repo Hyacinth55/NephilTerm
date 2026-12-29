@@ -81,3 +81,20 @@ dialog{background:var(--surface);color:var(--text);border:1px solid var(--border
 .transfer-head{display:flex;align-items:center;gap:3px;min-width:0}.transfer-title{flex:1;min-width:0}.transfer-close{padding:0 3px;border:0;background:transparent;color:var(--secondary);font-size:16px;line-height:1}.transfer-close:hover{color:var(--text);background:var(--hover)}
 
 .about-body p{margin:0 0 10px}.about-body p:last-child{margin-bottom:0}#aboutRepository{color:var(--accent);text-decoration:underline;overflow-wrap:anywhere;cursor:default}#licenseText{max-height:58vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 var(--ui-font);margin:0;padding:10px;border:1px solid var(--hairline);border-radius:4px;background:var(--surface)}
+/* SFTP file comparison and multiple selection use the existing application theme. */
+.sftp-table tbody{user-select:none}
+#dlgSftpConflict,#dlgSftpLocal{width:min(760px,calc(100vw - 32px))}
+.transfer-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.transfer-compare section{min-width:0;border:1px solid var(--border);border-radius:5px;overflow:hidden;background:var(--input)}
+.transfer-compare h3{margin:0;padding:9px 12px;font-size:14px;font-weight:600;background:var(--chrome);border-bottom:1px solid var(--border)}
+.transfer-compare section>div{padding:12px;overflow-wrap:anywhere}
+.transfer-file-path{display:block;white-space:pre-wrap;font-size:14px;margin-bottom:12px}
+.transfer-compare dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 10px;font-size:13px}
+.transfer-compare dt{color:var(--secondary)}.transfer-compare dd{margin:0;overflow-wrap:anywhere}
+dialog .conflict-all{margin:14px 0 0}
+.local-sftp-body{display:grid;gap:12px}
+#localSftpPath{flex:1;min-width:0}
+.local-sftp-scroll{max-height:min(45vh,380px);overflow:auto;border:1px solid var(--border);border-radius:4px}
+.local-sftp-scroll th{padding:7px}
+.local-sftp-scroll td:first-child{max-width:none}
+@media(max-width:540px){.transfer-compare{grid-template-columns:1fr}.local-sftp-body .row-flex{flex-wrap:wrap}}

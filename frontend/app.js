@@ -19,15 +19,13 @@ import {
   ImportFromPath,
   ImportConfirmedReplacement,
   SftpList,
-  SftpDownload,
-  SftpUpload,
-  SftpDownloadFolder,
-  SftpUploadFolder,
+  SftpLocalList,
+  SftpPreviewTransfer,
+  SftpBatchTransfer,
   PickFolder,
   SftpDelete,
   SftpRename,
   SftpChmod,
-  PickOpenFile,
   PickSaveFile,
   SaveTerminalOutput,
   PickKeyFile,
@@ -139,6 +137,8 @@ const I18N = {
   },
 };
 
+Object.assign(I18N.ru,{upload:"Загрузить файлы и папки",download:"Скачать",transferSource:"Источник",transferDestination:"Назначение",transferOwner:"UID / GID",transferConflict:"Файл уже существует",transferReplace:"Заменить",transferSkip:"Пропустить",transferApplyAll:"Применить к оставшимся совпадениям",transferLocalTitle:"Выбор файлов и папок",transferSelectHint:"Ctrl — отдельные элементы, Shift — диапазон. Двойной щелчок открывает папку.",transferBrowse:"Выбрать каталог…",transferAwaiting:"Ожидается решение о замене",transferCancelled:"Передача отменена",transferUploading:"Загрузка",transferDownloading:"Скачивание",skippedConflicts:"Пропущено совпадений",bytesUnit:"байт"});
+Object.assign(I18N.en,{upload:"Upload files and folders",download:"Download",transferSource:"Source",transferDestination:"Destination",transferOwner:"UID / GID",transferConflict:"File already exists",transferReplace:"Replace",transferSkip:"Skip",transferApplyAll:"Apply to remaining conflicts",transferLocalTitle:"Select files and folders",transferSelectHint:"Ctrl selects individual items, Shift selects a range. Double-click to open a folder.",transferBrowse:"Choose directory…",transferAwaiting:"Waiting for overwrite confirmation",transferCancelled:"Transfer cancelled",transferUploading:"Uploading",transferDownloading:"Downloading",skippedConflicts:"Conflicts skipped",bytesUnit:"bytes"});
 Object.assign(I18N.ru,{authTitle:"Авторизация SSH",rememberSecret:"Сохранить в Windows",keyPassphrase:"Пароль ключа",keyPassphraseInvalid:"Неверный пароль ключа или повреждённый ключ.",keyRejected:"Сервер отклонил ключ. Проверьте пользователя и выбранный ключ.",connecting:"Подключение…",parentFolder:"Родительский каталог",folderRoot:"Без папки",authFailed:"Не удалось войти",selectServer:"Выберите сервер",noSsh:"Нет активной SSH-сессии",renameFolder:"Переименовать папку",deleteFolder:"Удалить папку",folderNotEmpty:"Папка не пуста",logHint:"Один читаемый текстовый файл на сессию. Настройки применяются к новым сессиям."});
 Object.assign(I18N.en,{authTitle:"SSH authentication",rememberSecret:"Save in Windows",keyPassphrase:"Key passphrase",keyPassphraseInvalid:"Incorrect key passphrase or damaged key.",keyRejected:"The server rejected the selected key. Check the user and key.",connecting:"Connecting…",parentFolder:"Parent directory",folderRoot:"No folder",authFailed:"Authentication failed",selectServer:"Select a server",noSsh:"No active SSH session",renameFolder:"Rename folder",deleteFolder:"Delete folder",folderNotEmpty:"Folder is not empty",logHint:"One readable text file per session. Log settings apply to new sessions."});
 
@@ -238,6 +238,7 @@ function errorText(e){
   const ru=state.settings.language==="ru";
   return detail
     .replace("PRESERVE_PERMISSIONS:",ru?"Не удалось сохранить права, владельца или группу. Исходный файл не заменён:":"Could not preserve permissions or ownership. Original file was not replaced:")
+    .replace("TRANSFER_CHANGED:",ru?"Файлы изменились после проверки. Начните передачу заново:":"Files changed after preview. Start the transfer again:")
     .replace("DESTINATION_CHANGED:",ru?"Файл на сервере изменился во время передачи. Замена отменена:":"The remote file changed during transfer. Replacement cancelled:");
 }
 function showError(title,e,message=""){
@@ -1081,8 +1082,8 @@ function showPanel(panel) {
 }
 function switchSftpSession(id) {
   state.sftpEpoch++;state.activeSftpSession=id;
-  if(id&&!state.sftpStates.has(id))state.sftpStates.set(id,{path:".",selection:null,sortKey:"name",sortDir:1,loaded:false});
-  const data=state.sftpStates.get(id);if(data){data.selection=null;data.loaded=false;}
+  if(id&&!state.sftpStates.has(id))state.sftpStates.set(id,{path:".",selection:new Set(),anchor:null,sortKey:"name",sortDir:1,loaded:false});
+  const data=state.sftpStates.get(id);if(data){data.selection=new Set();data.anchor=null;data.loaded=false;}
   document.getElementById("sftpBody").innerHTML="";document.getElementById("sftpError").classList.add("hidden");
   document.getElementById("sftpPathLabel").textContent=data?.path||".";
   refreshSftpButtons();updateSftpSort();renderFolderTransfer();
@@ -1093,10 +1094,10 @@ function sftpContext(){
  return id&&!state.forceHome&&state.activeSession===id&&s?.type==="ssh"&&s.connected?{id,s,data:state.sftpStates.get(id)}:null;
 }
 function refreshSftpButtons() {
-  const c=sftpContext(),selected=c?.data.selection;
+  const c=sftpContext(),selected=c?.data.selection.size;
   for(const a of ["sftp-refresh","sftp-up","sftp-upload","sftp-upload-folder","sftp-download-sel","sftp-delete-sel"]){
     const b=document.querySelector(`[data-action="${a}"]`);
-    b.disabled=!c||(a==="sftp-up"&&[".","/"].includes(c.data.path))||(["sftp-upload","sftp-upload-folder","sftp-download-sel","sftp-delete-sel"].includes(a)&&!!state.folderTransfer?.running)||(a==="sftp-upload-folder"&&!c.data.loaded)||(a==="sftp-download-sel"&&!selected)||(a==="sftp-delete-sel"&&!selected);
+    b.disabled=!c||(a==="sftp-up"&&[".","/"].includes(c.data.path))||(["sftp-upload","sftp-upload-folder","sftp-download-sel","sftp-delete-sel"].includes(a)&&!!state.folderTransfer?.running)||(["sftp-upload","sftp-upload-folder"].includes(a)&&!c.data.loaded)||(a==="sftp-download-sel"&&!selected)||(a==="sftp-delete-sel"&&!selected);
   }
 }
 function updateSftpSort(){
@@ -1136,13 +1137,37 @@ async function renderSftp() {
   const epoch=++state.sftpEpoch,c=sftpContext(),body=document.getElementById("sftpBody");body.innerHTML="";
   const error=document.getElementById("sftpError");error.classList.add("hidden");error.textContent="";
   if(!c){document.getElementById("sftpPathLabel").textContent=t("noSsh");refreshSftpButtons();updateSftpSort();return;}
-  c.data.selection=null;c.data.loaded=false;document.getElementById("sftpPathLabel").textContent=c.data.path;refreshSftpButtons();updateSftpSort();
+  c.data.selection=new Set();c.data.anchor=null;c.data.loaded=false;document.getElementById("sftpPathLabel").textContent=c.data.path;refreshSftpButtons();updateSftpSort();
   const path=c.data.path;
   try {
     const result=await SftpList(c.id,path);
     if(epoch!==state.sftpEpoch||sftpContext()?.id!==c.id||c.data.path!==path)return;
     c.data.path=result.path;c.data.items=result.items||[];c.data.loaded=true;document.getElementById("sftpPathLabel").textContent=result.path;refreshSftpButtons();updateSftpSort();renderSftpRows(c,epoch);
   }catch(e){if(epoch===state.sftpEpoch){error.textContent=errorText(e);error.classList.remove("hidden");setStatus(t("error"),errorText(e),"err");}}
+}
+function selectFileRow(data,items,it,event){
+  const paths=items.map(x=>x.path);
+  const multi=event.ctrlKey||event.metaKey;
+  if(event.shiftKey&&paths.includes(data.anchor)){
+    const a=paths.indexOf(data.anchor),b=paths.indexOf(it.path);
+    if(!multi)data.selection.clear();
+    for(const p of paths.slice(Math.min(a,b),Math.max(a,b)+1))data.selection.add(p);
+  }else if(multi){
+    if(data.selection.has(it.path))data.selection.delete(it.path);else data.selection.add(it.path);
+    data.anchor=it.path;
+  }else{
+    data.selection=new Set([it.path]);data.anchor=it.path;
+  }
+}
+function selectedRemote(c){return sortedSftpItems(c.data).filter(it=>c.data.selection.has(it.path));}
+function fileRow(it){
+  const tr=document.createElement("tr");tr.dataset.path=it.path;
+  tr.innerHTML=`<td><i class="glyph ${it.isDir?"folder":"terminal"}"></i>${escapeHtml(it.name)}</td><td>${it.isDir?"—":formatSize(it.size)}</td><td>${formatDate(it.mtime)}</td>`;
+  tr.title=it.name+" — "+(it.mtime?new Date(it.mtime*1000).toLocaleString():"");
+  return tr;
+}
+function markSelectedRows(body,selection){
+  for(const row of body.querySelectorAll("tr[data-path]"))row.classList.toggle("selected",selection.has(row.dataset.path));
 }
 function renderSftpRows(c,epoch){
     const body=document.getElementById("sftpBody");body.replaceChildren();
@@ -1157,29 +1182,42 @@ function renderSftpRows(c,epoch){
       tr.addEventListener("contextmenu",e=>e.preventDefault());
       body.appendChild(tr);
     }
-    for(const it of sortedSftpItems(c.data)){
-      const tr=document.createElement("tr");tr.innerHTML=`<td><i class="glyph ${it.isDir?"folder":"terminal"}"></i>${escapeHtml(it.name)}</td><td>${it.isDir?"—":formatSize(it.size)}</td><td>${formatDate(it.mtime)}</td>`;tr.title=it.name+" — "+(it.mtime?new Date(it.mtime*1000).toLocaleString():"");
-      tr.classList.toggle("selected",c.data.selection?.path===it.path);
-      function choose(){if(epoch!==state.sftpEpoch||sftpContext()?.id!==c.id)return;body.querySelectorAll("tr").forEach(r=>r.classList.toggle("selected",r===tr));c.data.selection=it;refreshSftpButtons();}
+    const items=sortedSftpItems(c.data);
+    for(const it of items){
+      const tr=fileRow(it);
+      tr.classList.toggle("selected",c.data.selection.has(it.path));
+      function choose(e){
+        if(epoch!==state.sftpEpoch||sftpContext()?.id!==c.id)return;
+        selectFileRow(c.data,items,it,e);
+        markSelectedRows(body,c.data.selection);refreshSftpButtons();
+      }
       tr.addEventListener("click",choose);
-      tr.addEventListener("dblclick",()=>{if(it.isDir&&epoch===state.sftpEpoch&&sftpContext()?.id===c.id){c.data.path=it.path;renderSftp();}});
-      tr.addEventListener("contextmenu",e=>{e.preventDefault();choose();showSftpCtx(e.clientX,e.clientY,c.id,it);});
+      tr.addEventListener("dblclick",e=>{if(!e.ctrlKey&&!e.shiftKey&&it.isDir&&epoch===state.sftpEpoch&&sftpContext()?.id===c.id){c.data.path=it.path;renderSftp();}});
+      tr.addEventListener("contextmenu",e=>{
+        e.preventDefault();
+        if(!c.data.selection.has(it.path))choose({});
+        showSftpCtx(e.clientX,e.clientY,c,selectedRemote(c));
+      });
       body.appendChild(tr);
     }
 }
 
-function showSftpCtx(x,y,sid,it){
-  const items=[];
-  if(state.folderTransfer?.running)return;
-  items.push({label:t(it.isDir?"downloadFolder":"ctxDownload"),run:()=>sftpDownload(sid,it)});
-  items.push({label:t("ctxRename"),run:()=>sftpRename(sid,it)});
-  items.push({label:t("ctxChmod"),run:()=>sftpChmod(sid,it)});
-  items.push({label:t("delete"),run:()=>confirmSftpDelete(sid,it)});
+function showSftpCtx(x,y,c,selected){
+  if(state.folderTransfer?.running||!selected.length)return;
+  const items=[{label:t("download"),run:()=>sftpDownload(c.id,selected)}];
+  if(selected.length===1){
+    const it=selected[0];
+    items.push({label:t("ctxRename"),run:()=>sftpRename(c.id,it)},{label:t("ctxChmod"),run:()=>sftpChmod(c.id,it)});
+  }
+  items.push({label:t("delete"),run:()=>confirmSftpDelete(c.id,selected)});
   showCtx(x,y,items);
 }
-function confirmSftpDelete(sid,it){
-  const c=sftpContext();if(c?.id!==sid)return;
-  confirmDlg(t("confirmDeleteFile")+" "+c.s.title+" — "+it.path,()=>sftpDelete(sid,it));
+function confirmSftpDelete(sid,items){
+  const c=sftpContext();if(c?.id!==sid||!items.length)return;
+  confirmDlg(t("confirmDeleteFile")+" "+c.s.title+" — "+items.map(it=>it.path).join("\n"),async()=>{
+    try{for(const it of items){requireSftp(sid);await SftpDelete(sid,it.path);}}
+    finally{if(sftpContext()?.id===sid)await renderSftp();}
+  });
 }
 function requireSftp(sid){const c=sftpContext();if(c?.id!==sid)throw Error(t("noSsh"));return c;}
 
@@ -1300,14 +1338,18 @@ function renderFolderTransfer(){
   box.classList.toggle("hidden",!job);
   if(!job)return;
   document.querySelector("[data-action=sftp-transfer-dismiss]").classList.toggle("hidden",job.running);
-  document.getElementById("sftpTransferTitle").textContent=job.title+" — "+t(job.direction==="upload"?"uploadFolder":"downloadFolder");
+  const title=document.getElementById("sftpTransferTitle");title.textContent=t(job.direction==="upload"?"transferUploading":"transferDownloading")+" — "+job.title;title.title=title.textContent;
   const bar=document.getElementById("sftpTransferBar"),info=document.getElementById("sftpTransferInfo"),current=document.getElementById("sftpTransferCurrent");
-  bar.classList.toggle("hidden",!job.running&&!job.result);
+  bar.classList.toggle("hidden",(!job.running&&!job.result)||job.confirming);
   if(job.result){
     bar.value=100;
-    info.textContent=t("folderComplete")+" · "+t("folderFiles")+": "+job.result.files+" · "+t("folderDirs")+": "+job.result.directories+" · "+formatSize(job.result.bytes);
+    info.textContent=t("folderComplete")+" · 100% · "+t("folderFiles")+": "+job.result.files+" · "+t("folderDirs")+": "+job.result.directories+" · "+formatSize(job.result.bytes);
     const skipped=job.result.skipped||0;
-    current.textContent=skipped?t("folderSkipped")+": "+skipped+(job.result.skippedPaths?.length?" — "+job.result.skippedPaths.join(", "):""):"";
+    current.textContent=[skipped?t("folderSkipped")+": "+skipped+(job.result.skippedPaths?.length?" — "+job.result.skippedPaths.join(", "):""):"",job.result.skippedConflicts?t("skippedConflicts")+": "+job.result.skippedConflicts:""].filter(Boolean).join(" · ");
+  }else if(job.cancelled){
+    info.textContent=t("transferCancelled");current.textContent="";
+  }else if(job.confirming){
+    info.textContent=t("transferAwaiting");current.textContent="";
   }else if(job.error){
     info.textContent=t("folderIncomplete");current.textContent=job.error;
   }else{
@@ -1315,37 +1357,110 @@ function renderFolderTransfer(){
     if(!p||p.phase==="scan"){bar.removeAttribute("value");info.textContent=t("folderScan");current.textContent="";}
     else{
       const ratio=p.totalBytes>0?p.bytes/p.totalBytes:p.totalFiles>0?p.files/p.totalFiles:0;
-      bar.value=Math.max(0,Math.min(100,ratio*100));info.textContent=t("folderFiles")+": "+p.files+" / "+p.totalFiles+" · "+formatSize(p.bytes)+" / "+formatSize(p.totalBytes);
+      bar.value=Math.max(0,Math.min(100,ratio*100));info.textContent=Math.floor(bar.value)+"% · "+t("folderFiles")+": "+p.files+" / "+p.totalFiles+" · "+formatSize(p.bytes)+" / "+formatSize(p.totalBytes);
       current.textContent=p.current||"";
     }
   }
   box.classList.toggle("transfer-error",!!job.error);
 }
-async function runFolderTransfer(sid,direction,source,destination,overwrite=false){
-  if(state.folderTransfer?.running)return;
+function dialogChoice(dialog){
+  return new Promise(resolve=>{
+    dialog.addEventListener("close",()=>resolve(dialog.returnValue),{once:true});
+    dialog.returnValue="cancel";dialog.showModal();
+  });
+}
+function displayTransferFile(element,info){
+  element.replaceChildren();
+  const file=document.createElement("strong");file.className="transfer-file-path";file.textContent=info.path;
+  element.append(file);
+  const fields=[[t("colSize"),formatSize(info.size)+" ("+info.size.toLocaleString()+" "+t("bytesUnit")+")"],[t("colDate"),new Date(info.mtime*1000).toLocaleString(state.settings.language==="en"?"en-US":"ru-RU")]];
+  if(info.remote)fields.push([t("ctxChmod"),info.mode],[t("transferOwner"),info.uid+" / "+info.gid]);
+  const dl=document.createElement("dl");
+  for(const [label,value] of fields){
+    const dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent=label;dd.textContent=value;dl.append(dt,dd);
+  }
+  element.append(dl);
+}
+async function chooseConflict(conflict,index,count,title){
+  const dialog=document.getElementById("dlgSftpConflict");
+  document.getElementById("conflictCount").textContent=title+" · "+(index+1)+" / "+count;
+  displayTransferFile(document.getElementById("conflictSource"),conflict.source);
+  displayTransferFile(document.getElementById("conflictDestination"),conflict.destination);
+  const all=document.getElementById("conflictAll");all.checked=false;all.closest("label").classList.toggle("hidden",index===count-1);
+  const decision=await dialogChoice(dialog);return {decision,all:all.checked};
+}
+async function runTransfer(sid,direction,sources,destination,saveAs=false){
+  if(state.folderTransfer?.running||!sources.length)return;
   const c=requireSftp(sid),transferId=crypto.randomUUID();
   const job={id:transferId,sid,title:c.s.title,direction,running:true,progress:null};
   state.folderTransfer=job;refreshSftpButtons();renderFolderTransfer();
   try{
-    const result=direction==="upload"?await SftpUploadFolder(sid,source,destination,transferId,overwrite):await SftpDownloadFolder(sid,source,destination,transferId,overwrite);
-    job.result=result;setStatus(t("folderComplete"),job.title,"ok");
-    if(state.activePanel==="sftp"&&sftpContext()?.id===sid&&direction==="upload")await renderSftp();
-  }catch(e){
-    const detail=errorText(e);
-    if(!overwrite&&detail.includes("FOLDER_EXISTS:")){
-      state.folderTransfer=null;renderFolderTransfer();
-      confirmDlg(t("folderMerge")+"\n"+detail.replace(/^.*FOLDER_EXISTS:\s*/,""),()=>runFolderTransfer(sid,direction,source,destination,true));
-      document.querySelector('#dlgConfirm [data-action="confirm-no"]').focus();
-    }else{
-      job.error=detail;showError(t("folderIncomplete"),e);
-      if(state.activePanel==="sftp"&&sftpContext()?.id===sid&&direction==="upload")await renderSftp();
+    const preview=await SftpPreviewTransfer(sid,direction,sources,destination,saveAs);
+    requireSftp(sid);
+    const conflicts=preview.conflicts||[],replace=[];
+    let policy=null;
+    for(let i=0;i<conflicts.length;i++){
+      const conflict=conflicts[i];
+      if(!policy){
+        job.confirming=true;renderFolderTransfer();
+        const choice=await chooseConflict(conflict,i,conflicts.length,job.title);
+        if(!["replace","skip"].includes(choice.decision)){job.cancelled=true;return;}
+        if(choice.all)policy=choice.decision;
+        if(choice.decision==="replace")replace.push(conflict.destination.path);
+      }else if(policy==="replace")replace.push(conflict.destination.path);
     }
-  }finally{job.running=false;refreshSftpButtons();renderFolderTransfer();}
+    requireSftp(sid);job.confirming=false;renderFolderTransfer();
+    job.result=await SftpBatchTransfer(sid,direction,sources,destination,saveAs,preview.token,replace,transferId);
+    setStatus(t("folderComplete"),job.title,"ok");
+  }catch(e){job.error=errorText(e);showError(t("folderIncomplete"),e);}
+  finally{
+    job.running=false;job.confirming=false;
+    if(state.activePanel==="sftp"&&sftpContext()?.id===sid&&direction==="upload")await renderSftp();
+    refreshSftpButtons();renderFolderTransfer();
+  }
 }
-async function sftpDownload(sid,it){
+async function sftpDownload(sid,items){
   requireSftp(sid);
-  if(it.isDir){const local=await PickFolder();if(local){requireSftp(sid);await runFolderTransfer(sid,"download",it.path,local);}return;}
-  const local=await PickSaveFile(it.name);if(local){requireSftp(sid);await SftpDownload(sid,it.path,local);}
+  if(!items.length)return;
+  const saveAs=items.length===1&&!items[0].isDir;
+  const local=saveAs?await PickSaveFile(items[0].name):await PickFolder();
+  if(local){requireSftp(sid);await runTransfer(sid,"download",items.map(it=>it.path),local,saveAs);}
+}
+
+async function pickUploadSources(){
+  const initial=await PickFolder();if(!initial)return [];
+  const dialog=document.getElementById("dlgSftpLocal"),body=document.getElementById("localSftpBody");
+  const pick={selection:new Set(),anchor:null,path:initial,items:[],sortKey:"name",sortDir:1};
+  const submit=document.getElementById("localSftpSubmit"),error=document.getElementById("localSftpError");
+  let generation=0;
+  async function loadLocal(directory){
+    const seq=++generation;submit.disabled=true;error.classList.add("hidden");body.replaceChildren();
+    pick.selection.clear();pick.anchor=null;
+    try{
+      const data=await SftpLocalList(directory);if(seq!==generation)return;
+      pick.path=data.path;pick.items=data.items||[];
+      document.getElementById("localSftpPath").textContent=pick.path;
+      const items=sortedSftpItems(pick);
+      if(data.parent){
+        const up=document.createElement("tr");up.className="sftp-parent";up.innerHTML='<td><i class="glyph parent-up"></i>..</td><td></td><td></td>';
+        up.title=t("parentFolder");up.tabIndex=0;
+        up.addEventListener("click",()=>void loadLocal(data.parent));
+        up.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();void loadLocal(data.parent);}});
+        body.appendChild(up);
+      }
+      for(const it of items){
+        const tr=fileRow(it);
+        tr.addEventListener("click",e=>{selectFileRow(pick,items,it,e);markSelectedRows(body,pick.selection);submit.disabled=!pick.selection.size;});
+        tr.addEventListener("dblclick",e=>{if(it.isDir&&!e.ctrlKey&&!e.shiftKey)void loadLocal(it.path);});
+        body.appendChild(tr);
+      }
+    }catch(e){if(seq===generation){error.textContent=errorText(e);error.classList.remove("hidden");}}
+  }
+  const browse=document.getElementById("localSftpBrowse");
+  browse.onclick=async()=>{try{const next=await PickFolder();if(next&&dialog.open)await loadLocal(next);}catch(e){error.textContent=errorText(e);error.classList.remove("hidden");}};
+  const choice=dialogChoice(dialog);await loadLocal(initial);
+  const selected=await choice;browse.onclick=null;generation++;
+  return selected==="upload"?Array.from(pick.selection):[];
 }
 
 async function sftpRename(sid,it){
@@ -1361,7 +1476,6 @@ async function sftpChmod(sid,it){
   requireSftp(sid);promptDlg(t("ctxChmod"),"755",async m=>{if(!m)return;requireSftp(sid);if(!/^[0-7]{3,4}$/.test(m))throw Error("Invalid octal mode");await SftpChmod(sid,it.path,m);renderSftp();});
 }
 
-async function sftpDelete(sid,it){requireSftp(sid);await SftpDelete(sid,it.path);renderSftp();}
 
 function matchHotkey(e,combo){
  if(!combo)return false;
@@ -1468,15 +1582,18 @@ async function runAction(a) {
   if(a==="sftp-transfer-dismiss"&&!state.folderTransfer?.running){state.folderTransfer=null;renderFolderTransfer();}
   if(a==="sftp-refresh")await renderSftp();
   if(a==="sftp-up")navigateSftpParent();
-  if(a==="sftp-upload-folder"){const c=sftpContext();if(!c||state.folderTransfer?.running)return;const destination=c.data.path,local=await PickFolder();if(local){requireSftp(c.id);await runFolderTransfer(c.id,"upload",local,destination);}}
-  if(a==="sftp-upload"){
-    const c=sftpContext();if(!c)return;
-    const path=c.data.path,local=await PickOpenFile();if(!local)return;
-    requireSftp(c.id);const name=local.split(/[/\\]/).pop(),remote=remoteJoin(path,name);
-    try{await SftpUpload(c.id,local,remote,false);renderSftp();}catch(e){if(!errorText(e).includes("FILE_EXISTS:"))throw e;confirmDlg(t("overwriteFile")+"\n"+c.s.title+" — "+remote,async()=>{requireSftp(c.id);await SftpUpload(c.id,local,remote,true);renderSftp();});}
+  if(a==="sftp-upload-folder"){
+    const c=sftpContext();if(!c||state.folderTransfer?.running)return;
+    const destination=c.data.path,local=await PickFolder();
+    if(local){requireSftp(c.id);await runTransfer(c.id,"upload",[local],destination);}
   }
-  if(a==="sftp-download-sel"){const c=sftpContext();if(c?.data.selection&&!state.folderTransfer?.running)await sftpDownload(c.id,c.data.selection);}
-  if(a==="sftp-delete-sel"){const c=sftpContext();if(c?.data.selection)confirmSftpDelete(c.id,c.data.selection);}
+  if(a==="sftp-upload"){
+    const c=sftpContext();if(!c||state.folderTransfer?.running)return;
+    const destination=c.data.path,sources=await pickUploadSources();
+    if(sources.length){requireSftp(c.id);await runTransfer(c.id,"upload",sources,destination);}
+  }
+  if(a==="sftp-download-sel"){const c=sftpContext();if(c&&!state.folderTransfer?.running)await sftpDownload(c.id,selectedRemote(c));}
+  if(a==="sftp-delete-sel"){const c=sftpContext();if(c&&!state.folderTransfer?.running)confirmSftpDelete(c.id,selectedRemote(c));}
 
 }
 
