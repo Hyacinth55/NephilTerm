@@ -1,5 +1,5 @@
 #define MyAppName "NephilTerm"
-#define MyAppVersion "1.0"
+#define MyAppVersion "1.1"
 #define MyAppPublisher "Hyacinth55"
 #define MyAppURL "https://github.com/Hyacinth55/NephilTerm"
 #define MyAppExeName "NephilTerm.exe"
