@@ -297,6 +297,30 @@
     </div>
   </dialog>
 
+  <dialog id="dlgCloseSession" class="dlg-close-confirm" aria-labelledby="closeSessionTitle" aria-describedby="closeSessionHint">
+    <div class="dlg-head"><h2 id="closeSessionTitle" data-i18n="closeSessionTitle"></h2></div>
+    <div class="dlg-body">
+      <p class="close-confirm-target" id="closeSessionTarget"></p>
+      <p class="close-confirm-hint" id="closeSessionHint" data-i18n="closeSessionHint"></p>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-primary danger" data-action="session-close-confirm" data-i18n="close"></button>
+      <button type="button" class="btn" data-action="session-close-cancel" data-i18n="cancel" autofocus></button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgExit" class="dlg-close-confirm" aria-labelledby="exitTitle" aria-describedby="exitHint">
+    <div class="dlg-head"><h2 id="exitTitle" data-i18n="exitTitle"></h2></div>
+    <div class="dlg-body">
+      <p class="close-confirm-target">NephilTerm</p>
+      <p class="close-confirm-hint" id="exitHint" data-i18n="exitHint"></p>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-primary danger" data-action="exit-confirm" data-i18n="close"></button>
+      <button type="button" class="btn" data-action="exit-cancel" data-i18n="cancel" autofocus></button>
+    </div>
+  </dialog>
+
   <dialog id="dlgSftpConflict" class="dlg-wide">
     <form method="dialog">
       <div class="dlg-head"><h2 data-i18n="transferConflict"></h2><p id="conflictCount" class="muted-hint"></p></div>

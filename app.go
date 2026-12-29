@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -19,6 +20,14 @@ type App struct {
 	local        *LocalManager
 	startupError error
 	ready        chan struct{}
+
+	exitMu          sync.Mutex
+	exitUIReady     bool
+	exitSequence    uint64
+	exitPending     uint64
+	exitRequestedAt time.Time
+	exitShown       bool
+	exitApproved    bool
 }
 
 func NewApp() *App {
@@ -48,12 +57,81 @@ func (a *App) startup(ctx context.Context) {
 
 // Wails calls this for the native window close button, Alt+F4 and runtime.Quit.
 func (a *App) beforeClose(ctx context.Context) bool {
-	return a.preventExit(func(options runtime.MessageDialogOptions) (string, error) {
+	return a.requestExit(func(id uint64) {
+		// The native close handler must return before the WebView can respond.
+		go runtime.EventsEmit(ctx, "app:confirmExit", id)
+	}, func(options runtime.MessageDialogOptions) (string, error) {
 		return runtime.MessageDialog(ctx, options)
 	})
 }
 
-func (a *App) preventExit(ask func(runtime.MessageDialogOptions) (string, error)) bool {
+func (a *App) EnableExitDialog() {
+	a.exitMu.Lock()
+	a.exitUIReady = true
+	a.exitMu.Unlock()
+}
+
+// The native dialog remains available during startup and if the WebView
+// did not acknowledge a previous close request.
+func (a *App) requestExit(emit func(uint64), ask func(runtime.MessageDialogOptions) (string, error)) bool {
+	settings := a.exitSettings()
+	a.exitMu.Lock()
+	if a.exitApproved {
+		a.exitApproved = false
+		a.exitMu.Unlock()
+		return false
+	}
+	if !settings.ConfirmExit {
+		a.exitPending = 0
+		a.exitMu.Unlock()
+		return false
+	}
+	if !a.exitUIReady || (a.exitPending != 0 && !a.exitShown && time.Since(a.exitRequestedAt) >= 3*time.Second) {
+		a.exitPending = 0
+		a.exitMu.Unlock()
+		return a.preventExit(ask)
+	}
+	if a.exitPending == 0 {
+		a.exitSequence++
+		a.exitPending = a.exitSequence
+		a.exitRequestedAt = time.Now()
+		a.exitShown = false
+	}
+	id := a.exitPending
+	a.exitMu.Unlock()
+	emit(id)
+	return true
+}
+
+func (a *App) ExitDialogShown(id uint64) bool {
+	a.exitMu.Lock()
+	defer a.exitMu.Unlock()
+	if id == 0 || a.exitPending != id {
+		return false
+	}
+	a.exitShown = true
+	return true
+}
+
+func (a *App) RespondExitDialog(id uint64, approved bool) {
+	a.resolveExitDialog(id, approved, func() { go runtime.Quit(a.ctx) })
+}
+
+func (a *App) resolveExitDialog(id uint64, approved bool, quit func()) {
+	a.exitMu.Lock()
+	if id == 0 || a.exitPending != id || !a.exitShown {
+		a.exitMu.Unlock()
+		return
+	}
+	a.exitPending = 0
+	a.exitApproved = approved
+	a.exitMu.Unlock()
+	if approved {
+		quit()
+	}
+}
+
+func (a *App) exitSettings() Settings {
 	settings := defaultSettings()
 	// Startup may still be in progress. Do not read the store before it is published.
 	ready := a.ready == nil
@@ -67,6 +145,11 @@ func (a *App) preventExit(ask func(runtime.MessageDialogOptions) (string, error)
 	if ready && a.store != nil {
 		settings = a.store.GetSnapshot().Settings
 	}
+	return settings
+}
+
+func (a *App) preventExit(ask func(runtime.MessageDialogOptions) (string, error)) bool {
+	settings := a.exitSettings()
 	if !settings.ConfirmExit {
 		return false
 	}

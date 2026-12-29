@@ -12,6 +12,9 @@ import {
   WriteTerminal,
   ResizeTerminal,
   CloseSession,
+  EnableExitDialog,
+  ExitDialogShown,
+  RespondExitDialog,
   StartLocal,
   ExportConnectionsDialog,
   PickImportFile,
@@ -84,7 +87,7 @@ const I18N = {
     colName: "Имя", colSize: "Размер", colDate: "Изменён", emptyServers: "Нет серверов — «Добавить».",
     allFolders: "Все", confirmDelete: "Удалить?", confirmDeleteFile: "Удалить файл?", ready: "Готов",
     folderPrompt: "Имя папки", testOk: "Подключение OK", testFail: "Ошибка",
-    confirmCloseSessionSetting:"Подтверждать закрытие сессий", confirmExitSetting:"Подтверждать выход из программы", confirmPasteSetting:"Подтверждать вставку в терминал", confirmPasteHint:"Предупреждать при переносе строки или вставке более 500 символов.", pasteWarning:"Вставить текст в терминал?", pasteCount:"Символов", pasteNewline:"Текст содержит Enter (перенос строки) и может выполнить команды на сервере.", clipboardFailure:"Не удалось получить или изменить буфер обмена", confirmCloseSession:"Закрыть сессию",
+    confirmCloseSessionSetting:"Подтверждать закрытие сессий", confirmExitSetting:"Подтверждать выход из программы", confirmPasteSetting:"Подтверждать вставку в терминал", confirmPasteHint:"Предупреждать при переносе строки или вставке более 500 символов.", pasteWarning:"Вставить текст в терминал?", pasteCount:"Символов", pasteNewline:"Текст содержит Enter (перенос строки) и может выполнить команды на сервере.", clipboardFailure:"Не удалось получить или изменить буфер обмена", confirmCloseSession:"Закрыть сессию",closeSessionTitle:"Закрытие сессии",closeSessionHint:"Работа сессии будет завершена.",exitTitle:"Выход из программы",exitHint:"Все открытые сессии будут завершены.",
     termBackground:"Фон терминала", termForeground:"Цвет текста", schemeDefault:"Из цветовой схемы",
     colorBlack:"Чёрный", colorWhite:"Белый", bgGraphite:"Графитовый", bgNavy:"Тёмно-синий", bgWarm:"Тёплый серый", fgGray:"Мягкий серый", fgGreen:"Приглушённый зелёный", fgAmber:"Янтарный",
   },
@@ -132,7 +135,7 @@ const I18N = {
     colName: "Name", colSize: "Size", colDate: "Modified", emptyServers: "No servers — click Add.",
     allFolders: "All", confirmDelete: "Delete?", confirmDeleteFile: "Delete file?", ready: "Ready",
     folderPrompt: "Folder name", testOk: "Connection OK", testFail: "Failed",
-    confirmCloseSessionSetting:"Confirm session closure", confirmExitSetting:"Confirm application exit", confirmPasteSetting:"Confirm terminal paste", confirmPasteHint:"Warn about newlines or pastes longer than 500 characters.", pasteWarning:"Paste text into the terminal?", pasteCount:"Characters", pasteNewline:"The text contains a newline and may execute commands on the server.", clipboardFailure:"Cannot access clipboard", confirmCloseSession:"Close session",
+    confirmCloseSessionSetting:"Confirm session closure", confirmExitSetting:"Confirm application exit", confirmPasteSetting:"Confirm terminal paste", confirmPasteHint:"Warn about newlines or pastes longer than 500 characters.", pasteWarning:"Paste text into the terminal?", pasteCount:"Characters", pasteNewline:"The text contains a newline and may execute commands on the server.", clipboardFailure:"Cannot access clipboard", confirmCloseSession:"Close session",closeSessionTitle:"Close session",closeSessionHint:"This session will be ended.",exitTitle:"Exit application",exitHint:"All open sessions will be ended.",
     termBackground:"Terminal background", termForeground:"Text color", schemeDefault:"From color scheme",
     colorBlack:"Black", colorWhite:"White", bgGraphite:"Graphite", bgNavy:"Dark blue", bgWarm:"Warm gray", fgGray:"Soft gray", fgGreen:"Muted green", fgAmber:"Amber",
   },
@@ -178,6 +181,7 @@ const state = {
   editingProfile: null,
   promptCb: null,
   confirmCb: null, confirmCancelCb: null, sshQuestionQueue: [], activeSSHQuestion:null, reconnectAuthId:null,
+  closeSessionId: null, exitRequest: 0,
   previewTerm: null,
   defaultLogDir: "",
   importJob: null,
@@ -523,9 +527,44 @@ function activateLastTab(){
 function requestCloseSession(id){
   const s=state.sessions.get(id);if(!s)return;
   if(s.connected&&state.settings.confirmCloseSession!==false){
-    confirmDlg(t("confirmCloseSession")+" «"+s.title+"»?",()=>closeSessionUi(id));
-    document.querySelector('#dlgConfirm [data-action="confirm-no"]').focus();
+    const dialog=document.getElementById("dlgCloseSession");
+    if(dialog.open)return;
+    state.closeSessionId=id;
+    document.getElementById("closeSessionTarget").textContent=s.title;
+    dialog.showModal();
+    dialog.querySelector('[data-action="session-close-cancel"]').focus();
   }else closeSessionUi(id);
+}
+function respondSessionClose(approved){
+  const id=state.closeSessionId;
+  state.closeSessionId=null;
+  document.getElementById("dlgCloseSession").close();
+  if(approved&&id)closeSessionUi(id);
+}
+async function showExitDialog(id){
+  if(!state.initialized||state.exitRequest)return;
+  if(!await ExitDialogShown(id)||state.exitRequest)return;
+  state.exitRequest=id;
+  const dialog=document.getElementById("dlgExit");
+  try{
+    dialog.showModal();
+    dialog.querySelector('[data-action="exit-cancel"]').focus();
+  }catch(err){
+    if(dialog.open)dialog.close();
+    state.exitRequest=0;
+    await RespondExitDialog(id,false);
+    throw err;
+  }
+}
+async function respondExitDialog(approved){
+  const id=state.exitRequest;
+  if(!id)return;
+  const dialog=document.getElementById("dlgExit");
+  // Keep the request reserved until the native side resolves it.
+  if(!dialog.open)return;
+  dialog.close();
+  try{await RespondExitDialog(id,approved);}
+  finally{state.exitRequest=0;}
 }
 function closeSessionUi(id,closeBackend=true){
   const s=state.sessions.get(id);if(!s)return;
@@ -1594,6 +1633,8 @@ async function runAction(a) {
     state.promptCb = null;
   }
   if (a === "prompt-cancel") { document.getElementById("dlgPrompt").close(); state.promptCb = null; }
+  if(a==="session-close-confirm"||a==="session-close-cancel")respondSessionClose(a==="session-close-confirm");
+  if(a==="exit-confirm"||a==="exit-cancel")await respondExitDialog(a==="exit-confirm");
   if (a === "confirm-yes") {
     document.getElementById("dlgConfirm").close();
     const cb=state.confirmCb;state.confirmCb=null;state.confirmCancelCb=null;await cb?.();
@@ -1669,6 +1710,8 @@ document.getElementById("setTermBackground")?.addEventListener("change", refresh
 document.getElementById("setTermForeground")?.addEventListener("change", refreshPreview);
 for(const id of ["setServerStyle","setServerColors","setServerBold"])document.getElementById(id).addEventListener("change",()=>{syncStyleControls();refreshPreview();});
 document.getElementById("dlgConfirm").addEventListener("cancel",()=>{const cb=state.confirmCancelCb;state.confirmCb=null;state.confirmCancelCb=null;cb?.();});
+document.getElementById("dlgCloseSession").addEventListener("cancel",e=>{e.preventDefault();respondSessionClose(false);});
+document.getElementById("dlgExit").addEventListener("cancel",e=>{e.preventDefault();void respondExitDialog(false).catch(err=>showError(t("error"),err));});
 document.getElementById("setLogEnabled").addEventListener("change",e=>{
   if(e.target.checked&&!state.settings.logEnabled){
     confirmDlg(t("logWarning"),()=>{},()=>{e.target.checked=false;});
@@ -1696,6 +1739,7 @@ document.getElementById("authSecret").addEventListener("keydown",e=>{if(e.key===
 document.getElementById("dlgSettings").addEventListener("close",()=>{disposePreview();});
 document.getElementById("dlgPromptValue").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();document.querySelector('[data-action="prompt-ok"]').click();}});
 function bindRuntimeEvents(){
+EventsOn("app:confirmExit",id=>{void showExitDialog(id).catch(err=>showError(t("error"),err));});
 EventsOn("term:output",payload=>{
   if(state.retired.has(payload.id))return;
   const bytes=b64ToBytes(payload.data),s=state.sessions.get(payload.id);
@@ -1731,4 +1775,4 @@ window.addEventListener("keydown",e=>{
 },true);
 async function focusServers(){try{if(state.settings.panelCollapsed)await persistPanel(false,null);showPanel("servers");document.getElementById("serverSearch").focus();}catch(e){showError(t("error"),e);}}
 state.forceHome=true;
-try{await WaitForBridge();await preloadTerminalFonts();bindRuntimeEvents();await loadState(true);bindHotkeys();state.initialized=true;showHome();}catch(e){applyI18n();showError(t("startupFailure"),e);document.querySelectorAll("button,input,select").forEach(x=>{if(x.dataset.action!=="error-close")x.disabled=true;});}
+try{await WaitForBridge();await preloadTerminalFonts();bindRuntimeEvents();await loadState(true);bindHotkeys();state.initialized=true;showHome();try{await EnableExitDialog();}catch(e){console.warn(e);}}catch(e){applyI18n();showError(t("startupFailure"),e);document.querySelectorAll("button,input,select").forEach(x=>{if(x.dataset.action!=="error-close")x.disabled=true;});}

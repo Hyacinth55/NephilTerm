@@ -98,3 +98,9 @@ dialog .conflict-all{margin:14px 0 0}
 .local-sftp-scroll th{padding:7px}
 .local-sftp-scroll td:first-child{max-width:none}
 @media(max-width:540px){.transfer-compare{grid-template-columns:1fr}.local-sftp-body .row-flex{flex-wrap:wrap}}
+
+/* Session and application closing: the same title, target card and footer. */
+.dlg-close-confirm{width:min(440px,calc(100vw - 32px))}
+.close-confirm-target{margin:0;padding:10px 12px;border:1px solid var(--hairline);border-radius:5px;background:var(--input);font-size:15px;font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap}
+.close-confirm-hint{margin:12px 0 0;color:var(--secondary);line-height:1.55}
+.dlg-close-confirm .dlg-actions .btn{min-width:102px}

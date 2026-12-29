@@ -957,6 +957,68 @@ func TestExitConfirmation(t *testing.T) {
 	}
 }
 
+func TestStyledExitConfirmation(t *testing.T) {
+	st := testStore(t)
+	a := &App{store: st}
+	var emitted []uint64
+	nativeCalls, quits := 0, 0
+	emit := func(id uint64) { emitted = append(emitted, id) }
+	ask := func(opt runtime.MessageDialogOptions) (string, error) {
+		nativeCalls++
+		return "No", nil
+	}
+	quit := func() {
+		quits++
+		if a.requestExit(emit, ask) {
+			t.Fatal("approved exit was blocked again")
+		}
+	}
+	if !a.requestExit(emit, ask) || nativeCalls != 1 {
+		t.Fatal("startup must use native fallback")
+	}
+	a.EnableExitDialog()
+	if !a.requestExit(emit, ask) || !a.requestExit(emit, ask) || len(emitted) != 2 || emitted[0] != emitted[1] {
+		t.Fatal("repeated close must use one pending request")
+	}
+	id := emitted[0]
+	a.resolveExitDialog(id, true, quit)
+	if quits != 0 || !a.ExitDialogShown(id) {
+		t.Fatal("unacknowledged request must not approve exit")
+	}
+	a.resolveExitDialog(id, false, quit)
+	a.resolveExitDialog(id, true, quit)
+	if quits != 0 || a.ExitDialogShown(id) {
+		t.Fatal("cancelled/stale approval must not exit")
+	}
+	if !a.requestExit(emit, ask) {
+		t.Fatal("new close must prompt")
+	}
+	next := emitted[len(emitted)-1]
+	if next == id || !a.ExitDialogShown(next) {
+		t.Fatal("new request not acknowledged")
+	}
+	a.resolveExitDialog(next, true, quit)
+	a.resolveExitDialog(next, true, quit)
+	if quits != 1 || nativeCalls != 1 {
+		t.Fatal("approval must quit exactly once without a native dialog")
+	}
+	if !a.requestExit(emit, ask) {
+		t.Fatal("next close must require confirmation")
+	}
+	a.exitRequestedAt = time.Now().Add(-4 * time.Second)
+	if !a.requestExit(emit, ask) || nativeCalls != 2 {
+		t.Fatal("unresponsive WebView must allow native fallback")
+	}
+	settings := st.GetSnapshot().Settings
+	settings.ConfirmExit = false
+	if err := st.UpdateSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	if a.requestExit(emit, ask) || nativeCalls != 2 {
+		t.Fatal("disabled confirmation must allow immediate exit")
+	}
+}
+
 func TestReadableSessionLog(t *testing.T) {
 	// Representative shell output, including split escapes and Cyrillic. No VPS data.
 	raw := "\x1b[?2004h\x1b]0;test@server: /opt\auser@lab:/opt$ lll\b \b\r\n" +
