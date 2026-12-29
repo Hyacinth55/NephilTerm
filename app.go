@@ -329,6 +329,13 @@ func (a *App) SftpUploadFolder(sessionID, localFolder, remoteParent, transferID 
 	return SftpUploadFolder(a.ssh, sessionID, localFolder, remoteParent, overwrite, a.folderProgress(sessionID, transferID))
 }
 func (a *App) SftpLocalList(directory string) (SFTPDirectory, error) {
+	if directory == "" {
+		var err error
+		directory, err = os.UserHomeDir()
+		if err != nil {
+			return SFTPDirectory{}, err
+		}
+	}
 	return localSftpList(directory)
 }
 func (a *App) SftpPreviewTransfer(sessionID, direction string, sources []string, destination string, saveAs bool) (TransferPreview, error) {
@@ -372,6 +379,14 @@ func (a *App) PickKeyFile() (string, error) {
 			{DisplayName: "Key files", Pattern: "*"},
 		},
 	})
+}
+
+func (a *App) PickOpenFiles() ([]string, error) {
+	title := "Выберите файлы"
+	if a.store != nil && a.store.GetSnapshot().Settings.Language == "en" {
+		title = "Select files"
+	}
+	return runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{Title: title})
 }
 
 func (a *App) PickOpenFile() (string, error) {

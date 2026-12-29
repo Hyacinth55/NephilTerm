@@ -23,6 +23,7 @@ import {
   SftpPreviewTransfer,
   SftpBatchTransfer,
   PickFolder,
+  PickOpenFiles,
   SftpDelete,
   SftpRename,
   SftpChmod,
@@ -137,8 +138,8 @@ const I18N = {
   },
 };
 
-Object.assign(I18N.ru,{upload:"Загрузить файлы и папки",download:"Скачать",transferSource:"Источник",transferDestination:"Назначение",transferOwner:"UID / GID",transferConflict:"Файл уже существует",transferReplace:"Заменить",transferSkip:"Пропустить",transferApplyAll:"Применить к оставшимся совпадениям",transferLocalTitle:"Выбор файлов и папок",transferSelectHint:"Ctrl — отдельные элементы, Shift — диапазон. Двойной щелчок открывает папку.",transferBrowse:"Выбрать каталог…",transferAwaiting:"Ожидается решение о замене",transferCancelled:"Передача отменена",transferUploading:"Загрузка",transferDownloading:"Скачивание",skippedConflicts:"Пропущено совпадений",bytesUnit:"байт"});
-Object.assign(I18N.en,{upload:"Upload files and folders",download:"Download",transferSource:"Source",transferDestination:"Destination",transferOwner:"UID / GID",transferConflict:"File already exists",transferReplace:"Replace",transferSkip:"Skip",transferApplyAll:"Apply to remaining conflicts",transferLocalTitle:"Select files and folders",transferSelectHint:"Ctrl selects individual items, Shift selects a range. Double-click to open a folder.",transferBrowse:"Choose directory…",transferAwaiting:"Waiting for overwrite confirmation",transferCancelled:"Transfer cancelled",transferUploading:"Uploading",transferDownloading:"Downloading",skippedConflicts:"Conflicts skipped",bytesUnit:"bytes"});
+Object.assign(I18N.ru,{upload:"Загрузить файлы",uploadFolder:"Загрузить папки и файлы",transferSelectUpload:"Загрузить выбранное",download:"Скачать",transferSource:"Источник",transferDestination:"Назначение",transferOwner:"UID / GID",transferConflict:"Файл уже существует",transferReplace:"Заменить",transferSkip:"Пропустить",transferApplyAll:"Применить к оставшимся совпадениям",transferLocalTitle:"Выбор папок и файлов",transferSelectHint:"Ctrl — отдельные элементы, Shift — диапазон. Двойной щелчок открывает папку.",transferBrowse:"Выбрать каталог…",transferAwaiting:"Ожидается решение о замене",transferCancelled:"Передача отменена",transferUploading:"Загрузка",transferDownloading:"Скачивание",skippedConflicts:"Пропущено совпадений",bytesUnit:"байт"});
+Object.assign(I18N.en,{upload:"Upload files",uploadFolder:"Upload folders and files",transferSelectUpload:"Upload selected",download:"Download",transferSource:"Source",transferDestination:"Destination",transferOwner:"UID / GID",transferConflict:"File already exists",transferReplace:"Replace",transferSkip:"Skip",transferApplyAll:"Apply to remaining conflicts",transferLocalTitle:"Select folders and files",transferSelectHint:"Ctrl selects individual items, Shift selects a range. Double-click to open a folder.",transferBrowse:"Choose directory…",transferAwaiting:"Waiting for overwrite confirmation",transferCancelled:"Transfer cancelled",transferUploading:"Uploading",transferDownloading:"Downloading",skippedConflicts:"Conflicts skipped",bytesUnit:"bytes"});
 Object.assign(I18N.ru,{authTitle:"Авторизация SSH",rememberSecret:"Сохранить в Windows",keyPassphrase:"Пароль ключа",keyPassphraseInvalid:"Неверный пароль ключа или повреждённый ключ.",keyRejected:"Сервер отклонил ключ. Проверьте пользователя и выбранный ключ.",connecting:"Подключение…",parentFolder:"Родительский каталог",folderRoot:"Без папки",authFailed:"Не удалось войти",selectServer:"Выберите сервер",noSsh:"Нет активной SSH-сессии",renameFolder:"Переименовать папку",deleteFolder:"Удалить папку",folderNotEmpty:"Папка не пуста",logHint:"Один читаемый текстовый файл на сессию. Настройки применяются к новым сессиям."});
 Object.assign(I18N.en,{authTitle:"SSH authentication",rememberSecret:"Save in Windows",keyPassphrase:"Key passphrase",keyPassphraseInvalid:"Incorrect key passphrase or damaged key.",keyRejected:"The server rejected the selected key. Check the user and key.",connecting:"Connecting…",parentFolder:"Parent directory",folderRoot:"No folder",authFailed:"Authentication failed",selectServer:"Select a server",noSsh:"No active SSH session",renameFolder:"Rename folder",deleteFolder:"Delete folder",folderNotEmpty:"Folder is not empty",logHint:"One readable text file per session. Log settings apply to new sessions."});
 
@@ -1428,7 +1429,7 @@ async function sftpDownload(sid,items){
 }
 
 async function pickUploadSources(){
-  const initial=await PickFolder();if(!initial)return [];
+  const initial=state.localUploadPath||"";
   const dialog=document.getElementById("dlgSftpLocal"),body=document.getElementById("localSftpBody");
   const pick={selection:new Set(),anchor:null,path:initial,items:[],sortKey:"name",sortDir:1};
   const submit=document.getElementById("localSftpSubmit"),error=document.getElementById("localSftpError");
@@ -1438,7 +1439,7 @@ async function pickUploadSources(){
     pick.selection.clear();pick.anchor=null;
     try{
       const data=await SftpLocalList(directory);if(seq!==generation)return;
-      pick.path=data.path;pick.items=data.items||[];
+      pick.path=data.path;state.localUploadPath=data.path;pick.items=data.items||[];
       document.getElementById("localSftpPath").textContent=pick.path;
       const items=sortedSftpItems(pick);
       if(data.parent){
@@ -1584,13 +1585,13 @@ async function runAction(a) {
   if(a==="sftp-up")navigateSftpParent();
   if(a==="sftp-upload-folder"){
     const c=sftpContext();if(!c||state.folderTransfer?.running)return;
-    const destination=c.data.path,local=await PickFolder();
-    if(local){requireSftp(c.id);await runTransfer(c.id,"upload",[local],destination);}
+    const destination=c.data.path,sources=await pickUploadSources();
+    if(sources.length){requireSftp(c.id);await runTransfer(c.id,"upload",sources,destination);}
   }
   if(a==="sftp-upload"){
     const c=sftpContext();if(!c||state.folderTransfer?.running)return;
-    const destination=c.data.path,sources=await pickUploadSources();
-    if(sources.length){requireSftp(c.id);await runTransfer(c.id,"upload",sources,destination);}
+    const destination=c.data.path,sources=await PickOpenFiles();
+    if(sources?.length){requireSftp(c.id);await runTransfer(c.id,"upload",sources,destination);}
   }
   if(a==="sftp-download-sel"){const c=sftpContext();if(c&&!state.folderTransfer?.running)await sftpDownload(c.id,selectedRemote(c));}
   if(a==="sftp-delete-sel"){const c=sftpContext();if(c&&!state.folderTransfer?.running)confirmSftpDelete(c.id,selectedRemote(c));}
