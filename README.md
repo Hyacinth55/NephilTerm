@@ -24,6 +24,14 @@ NephilTerm — компактный SSH-клиент для Windows x64. Тер�
 
 **Требования:** Windows x64, Microsoft Edge WebView2 Runtime. Для локальных оболочек требуется Windows 10 версии 1809 или новее.
 
+### Шрифты терминала
+
+DejaVu Sans Mono встроен в программу и не требует отдельной установки. Также поддерживаются следующие десять моноширинных шрифтов:
+
+Cascadia Mono, Cascadia Code, Consolas, Lucida Console, Courier New, JetBrains Mono, Fira Code, Source Code Pro, IBM Plex Mono, Ubuntu Mono.
+
+В настройках терминала отображаются только доступные шрифты. Если нужного шрифта нет в списке, его можно установить в Windows отдельно, после чего перезапустить NephilTerm.
+
 ### Безопасность и данные
 
 - Сохранённые пароли защищены средствами Windows DPAPI.
@@ -75,6 +83,14 @@ NephilTerm is a compact SSH client for Windows x64. It combines a terminal, an S
 3. Double-click a server to connect. Open the SFTP tab to manage files.
 
 **Requirements:** Windows x64 and Microsoft Edge WebView2 Runtime. Local shells require Windows 10 version 1809 or later.
+
+### Terminal fonts
+
+DejaVu Sans Mono is built into the application and does not require separate installation. The following ten monospaced fonts are also supported:
+
+Cascadia Mono, Cascadia Code, Consolas, Lucida Console, Courier New, JetBrains Mono, Fira Code, Source Code Pro, IBM Plex Mono, Ubuntu Mono.
+
+Only available fonts appear in the terminal settings. If a desired font is missing from the list, you can install it separately in Windows and then restart NephilTerm.
 
 ### Security and data
 
