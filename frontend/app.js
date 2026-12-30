@@ -84,7 +84,7 @@ const I18N = {
     srvAuth: "Вход", authPass: "Пароль", authKey: "Ключ", srvPassword: "Пароль", srvKey: "Файл ключа",
     passKeep: "Пусто — не менять",
     secMain: "Основное", secSSH: "SSH", testConn: "Проверить",
-    hkSearch: "Поиск сервера", hkNewConn: "Новое подключение", hkReconnect: "Переподключить", hkCloseTab: "Закрыть вкладку", hkNextTab: "Следующая вкладка", hkPrevTab: "Предыдущая вкладка",
+    hkSearch: "Поиск сервера", hkNewConn: "Новое подключение", hkReconnect: "Переподключить", hkCloseTab: "Закрыть вкладку", hkNextTab: "Следующая вкладка", hkPrevTab: "Предыдущая вкладка", hkCollision: "Комбинация уже используется",
     ctxConnect: "Подключить", ctxEdit: "Изменить", ctxDelete: "Удалить", ctxRename: "Переименовать", ctxChmod: "Права", ctxDownload: "Скачать",
     colName: "Имя", colSize: "Размер", colDate: "Изменён", emptyServers: "Нет серверов — «Добавить».",
     allFolders: "Все", confirmDelete: "Удалить?", confirmDeleteFile: "Удалить файл?", confirmDeleteFolder: "Удалить папку?", confirmDeleteFiles: "Удалить выбранные файлы?", confirmDeleteFolders: "Удалить выбранные папки?", confirmDeleteMixed: "Удалить выбранные файлы и папки?", ready: "Готов",
@@ -132,7 +132,7 @@ const I18N = {
     srvAuth: "Auth", authPass: "Password", authKey: "Key file", srvPassword: "Password", srvKey: "Key path",
     passKeep: "Leave empty to keep",
     secMain: "Main", secSSH: "SSH", testConn: "Test",
-    hkSearch: "Find server", hkNewConn: "New connection", hkReconnect: "Reconnect", hkCloseTab: "Close tab", hkNextTab: "Next tab", hkPrevTab: "Previous tab",
+    hkSearch: "Find server", hkNewConn: "New connection", hkReconnect: "Reconnect", hkCloseTab: "Close tab", hkNextTab: "Next tab", hkPrevTab: "Previous tab", hkCollision: "Shortcut already in use",
     ctxConnect: "Connect", ctxEdit: "Edit", ctxDelete: "Delete", ctxRename: "Rename", ctxChmod: "Permissions", ctxDownload: "Download",
     colName: "Name", colSize: "Size", colDate: "Modified", emptyServers: "No servers — click Add.",
     allFolders: "All", confirmDelete: "Delete?", confirmDeleteFile: "Delete file?", confirmDeleteFolder: "Delete folder?", confirmDeleteFiles: "Delete selected files?", confirmDeleteFolders: "Delete selected folders?", confirmDeleteMixed: "Delete selected files and folders?", ready: "Ready",
@@ -502,13 +502,17 @@ function createTerm(sessionId,kind){
     term.onResize(({cols,rows})=>queueResize(sessionId,cols,rows));
     // Native Wails dispatches bindings concurrently. A per-session FIFO preserves typed bytes.
     term.onData(d=>{const s=state.sessions.get(sessionId);if(!s?.connected)return;
+      // A command may change the cwd before the shell reports another OSC 7.
+      s.oscCwd=null;
       s.input=s.input.then(()=>{if(s.connected&&state.sessions.get(sessionId)===s)return WriteTerminal(sessionId,d);}).catch(e=>terminalFailure(sessionId,e));
     });
     bindTerminalClipboard(term,screen,sessionId);
     if(kind==="ssh")term.parser.registerOscHandler(7,data=>{
       const session=state.sessions.get(sessionId);
       if(session){
-        session.oscCwd=reportedWorkingDir(session,data);
+        const path=reportedWorkingDir(session,data);
+        // Keep a unique, unconsumed report rather than a reusable cached path.
+        session.oscCwd=state.sftpFollow&&path?{path}:null;
         if(session.oscCwd)requestSftpFollow(sessionId);
       }
       return true;
@@ -1195,6 +1199,7 @@ async function saveSettingsFromDialog() {
     nextTab: document.getElementById("hkNextTab").value.trim(),
     prevTab: document.getElementById("hkPrevTab").value.trim(),
   };
+  validateTabHotkeys(s.hotkeys);
   await SaveSettings(s);
   state.settings = s;
   applyTheme();
@@ -1292,19 +1297,27 @@ async function followSftpDirectory(id){
   const data=c.data,epoch=state.sftpEpoch,generation=state.sftpFollowGeneration;
   const valid=()=>followSftpContext()?.data===data&&state.sftpFollowGeneration===generation&&state.sftpEpoch===epoch&&!followSftpBlocked();
   data.followPending=false;data.followBusy=true;data.followStarted=Date.now();
+  let fallback=null;
+  const consumeFallback=()=>{if(fallback&&c.s.oscCwd===fallback)c.s.oscCwd=null;};
   try{
     let path;
-    // Prefer the actual login shell cwd from the verified SSH transport.
-    try{path=await TerminalWorkingDir(id);}catch{path=c.s.oscCwd;}
+    // A successful authoritative lookup supersedes reports already received:
+    // even an OSC 7 arriving during the lookup may predate the server's cwd
+    // sample. Only an explicit report received afterward can be a new fallback.
+    try{path=await TerminalWorkingDir(id);c.s.oscCwd=null;}
+    catch{fallback=c.s.oscCwd;path=fallback?.path;}
     if(!valid())return;
     if(!path||!path.startsWith("/"))throw Error("Terminal directory unavailable");
     data.followUnavailable=false;
     // Manual SFTP browsing and selection must survive an unchanged cwd.
-    if((path===data.followPath||path===data.path)&&data.loaded){data.followPath=path;renderSftpFollowControl();return;}
+    if((path===data.followPath||path===data.path)&&data.loaded){consumeFallback();data.followPath=path;renderSftpFollowControl();return;}
     // Keep the existing SFTP listing usable when the shell cwd is inaccessible
     // to the SFTP subsystem; apply the new directory only after a successful list.
     const result=await SftpList(id,path);
     if(!valid())return;
+    // Input or a newer OSC 7 report can supersede the fallback while listing.
+    if(fallback&&c.s.oscCwd!==fallback)throw Error("Terminal directory unavailable");
+    consumeFallback();
     data.followPath=path;
     if(result.path!==data.path||!data.loaded){
       const nextEpoch=++state.sftpEpoch;
@@ -1315,7 +1328,7 @@ async function followSftpDirectory(id){
     }
     renderSftpFollowControl();
   }catch{
-    if(valid()){data.followUnavailable=true;renderSftpFollowControl();}
+    if(valid()){consumeFallback();data.followUnavailable=true;renderSftpFollowControl();}
   }finally{
     data.followBusy=false;
     if(data.followPending)requestSftpFollow(id);
@@ -1648,7 +1661,9 @@ async function runTransfer(sid,direction,sources,destination,saveAs=false){
   finally{
     job.running=false;job.confirming=false;
     if(state.activePanel==="sftp"&&sftpContext()?.id===sid&&direction==="upload")await renderSftp();
-    refreshSftpButtons();renderFolderTransfer();requestSftpFollow(sid);
+    // The global transfer lock suspended following on every session, including
+    // one activated during the transfer. Resume whichever tab is now active.
+    refreshSftpButtons();renderFolderTransfer();requestSftpFollow();
   }
 }
 async function sftpDownload(sid,items){
@@ -1680,6 +1695,22 @@ async function sftpChmod(sid,it){
 }
 
 
+const legacyHotkeys=["search","newConn","reconnect","closeTab"];
+const clipboardHotkeys=["ctrl+c","ctrl+v","ctrl+shift+c","ctrl+shift+v"];
+function hotkeySignature(combo){
+  const parts=(combo||"").toLowerCase().split("+").map(s=>s.trim()).filter(Boolean),key=parts.pop();
+  if(!key)return "";
+  return [...["ctrl","shift","alt","meta"].filter(mod=>parts.includes(mod)),key].join("+");
+}
+function validateTabHotkeys(hk){
+  const used=new Set([...clipboardHotkeys,...legacyHotkeys.map(name=>hotkeySignature(hk[name]))]);
+  for(const name of ["nextTab","prevTab"]){
+    const signature=hotkeySignature(hk[name]);
+    if(!signature)continue;
+    if(used.has(signature))throw Error(t("hkCollision")+": "+hk[name]);
+    used.add(signature);
+  }
+}
 function matchHotkey(e,combo,allowRepeat=false){
  if(!combo)return false;
  const parts=combo.toLowerCase().split("+").map(s=>s.trim()).filter(Boolean),key=parts.pop();
@@ -1829,6 +1860,8 @@ document.querySelectorAll(".sftp-sort").forEach(btn=>btn.addEventListener("click
 document.getElementById("sftpFollow").addEventListener("change",e=>{
   invalidateSftpFollow();
   state.sftpFollow=e.target.checked;
+  // Do not carry unconsumed OSC 7 reports across an off/on cycle.
+  for(const session of state.sessions.values())session.oscCwd=null;
   if(state.sftpFollow){for(const data of state.sftpStates.values()){data.followPath=null;data.followUnavailable=false;}requestSftpFollow();}
   renderSftpFollowControl();
 });
@@ -1924,8 +1957,9 @@ window.addEventListener("keydown",e=>{
   if(!state.initialized||document.querySelector("dialog[open]"))return;
   const hk=state.settings.hotkeys||{};
   // Never steal the ordinary Ctrl+C/V gestures from the shell or form fields.
-  const clipboardKey=e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&["KeyC","KeyV"].includes(e.code);
-  if(!clipboardKey){
+  const clipboardKey=e.ctrlKey&&!e.altKey&&!e.metaKey&&["KeyC","KeyV"].includes(e.code);
+  const legacyMatch=legacyHotkeys.some(name=>matchHotkey(e,hk[name],true));
+  if(!clipboardKey&&!legacyMatch&&document.querySelector("#tabbar .tab")){
     const direction=matchHotkey(e,hk.nextTab??"ctrl+tab",true)?1:matchHotkey(e,hk.prevTab??"ctrl+shift+tab",true)?-1:0;
     if(direction){e.preventDefault();e.stopImmediatePropagation();activateRelativeTab(direction);return;}
   }

@@ -103,6 +103,33 @@ func defaultSettings() Settings {
 	}
 }
 
+// Compare shortcuts using the same final key and modifier order as the UI.
+// Existing custom commands take precedence over newly introduced tab keys.
+func hotkeySignature(combo string) string {
+	parts := strings.FieldsFunc(strings.ToLower(combo), func(r rune) bool { return r == '+' })
+	clean := parts[:0]
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			clean = append(clean, part)
+		}
+	}
+	if len(clean) == 0 {
+		return ""
+	}
+	key := clean[len(clean)-1]
+	mods := clean[:len(clean)-1]
+	signature := ""
+	for _, modifier := range []string{"ctrl", "shift", "alt", "meta"} {
+		for _, part := range mods {
+			if part == modifier {
+				signature += modifier + "+"
+				break
+			}
+		}
+	}
+	return signature + key
+}
+
 func (s *Settings) mergeHotkeys() {
 	// Keep the supported commands, including deliberately empty or custom
 	// shortcuts. Drop the obsolete duplicate and any unknown legacy keys.
@@ -110,6 +137,25 @@ func (s *Settings) mergeHotkeys() {
 	for k := range keys {
 		if v, ok := s.Hotkeys[k]; ok {
 			keys[k] = v
+		}
+	}
+	// Do not introduce defaults which steal existing user-defined shortcuts.
+	// Also repair collisions already saved by an earlier release of tab keys.
+	used := map[string]bool{
+		"ctrl+c": true, "ctrl+v": true, "ctrl+shift+c": true, "ctrl+shift+v": true,
+	}
+	for _, name := range []string{"search", "newConn", "reconnect", "closeTab"} {
+		used[hotkeySignature(keys[name])] = true
+	}
+	for _, name := range []string{"nextTab", "prevTab"} {
+		signature := hotkeySignature(keys[name])
+		if signature == "" {
+			continue
+		}
+		if used[signature] {
+			keys[name] = ""
+		} else {
+			used[signature] = true
 		}
 	}
 	s.Hotkeys = keys

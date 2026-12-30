@@ -411,6 +411,40 @@ func TestFontAndShortcutMigration(t *testing.T) {
 	}
 }
 
+func TestTabShortcutCollisionMigration(t *testing.T) {
+	st := testStore(t)
+	legacy := `{"settings":{"layoutVersion":2,"fontSize":14,"defaultKeepAlive":0,"hotkeys":{"search":" CTRL + TAB ","newConn":"Shift + Ctrl + Tab","reconnect":"ctrl+shift+r","closeTab":"ctrl+shift+w"}},"profiles":[],"folders":[]}`
+	if err := os.WriteFile(st.dataPath, []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.load(); err != nil {
+		t.Fatal(err)
+	}
+	s := st.GetSnapshot().Settings
+	if s.Hotkeys["search"] != " CTRL + TAB " || s.Hotkeys["newConn"] != "Shift + Ctrl + Tab" || s.Hotkeys["nextTab"] != "" || s.Hotkeys["prevTab"] != "" {
+		t.Fatalf("legacy shortcuts not preserved: %+v", s.Hotkeys)
+	}
+	s.Hotkeys["nextTab"] = "alt+arrowright"
+	s.Hotkeys["prevTab"] = "ALT + ArrowRight"
+	if err := st.UpdateSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.load(); err != nil {
+		t.Fatal(err)
+	}
+	s = st.GetSnapshot().Settings
+	if s.Hotkeys["nextTab"] != "alt+arrowright" || s.Hotkeys["prevTab"] != "" || s.Hotkeys["search"] != " CTRL + TAB " {
+		t.Fatalf("duplicate tab shortcut: %+v", s.Hotkeys)
+	}
+	s.Hotkeys["prevTab"] = "shift+ctrl+v"
+	if err := st.UpdateSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if st.GetSnapshot().Settings.Hotkeys["prevTab"] != "" {
+		t.Fatal("terminal clipboard shortcut was stolen")
+	}
+}
+
 func TestPasteConfirmationMigration(t *testing.T) {
 	st := testStore(t)
 	if !st.GetSnapshot().Settings.ConfirmPaste {
