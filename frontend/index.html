@@ -108,6 +108,10 @@
               <th scope="col" aria-sort="none"><button type="button" class="sftp-sort" data-sort="mtime" data-title="colDate" disabled><span data-i18n="colDate"></span><span class="sort-indicator" aria-hidden="true"></span></button></th>
             </tr></thead><tbody id="sftpBody"></tbody></table>
           </div>
+          <div class="sftp-follow">
+            <label><input id="sftpFollow" type="checkbox" disabled/><span data-i18n="sftpFollow"></span></label>
+            <span id="sftpFollowStatus" class="sftp-follow-status hidden" role="status"></span>
+          </div>
         </div>
       </aside>
   </main>
@@ -207,6 +211,8 @@
         <label><span data-i18n="hkNewConn"></span><input id="hkNewConn" type="text"/></label>
         <label><span data-i18n="hkReconnect"></span><input id="hkReconnect" type="text"/></label>
         <label><span data-i18n="hkCloseTab"></span><input id="hkCloseTab" type="text"/></label>
+        <label><span data-i18n="hkNextTab"></span><input id="hkNextTab" type="text"/></label>
+        <label><span data-i18n="hkPrevTab"></span><input id="hkPrevTab" type="text"/></label>
       </section>
     </div>
     </div>
@@ -338,24 +344,6 @@
       </div>
     </form>
   </dialog>
-  <dialog id="dlgSftpLocal" class="dlg-wide">
-    <form method="dialog">
-      <div class="dlg-head"><h2 data-i18n="transferLocalTitle"></h2></div>
-      <div class="dlg-body local-sftp-body">
-        <div class="row-flex"><div id="localSftpPath" class="sftp-path"></div><button id="localSftpBrowse" class="btn" autofocus type="button" data-i18n="transferBrowse"></button></div>
-        <p class="muted-hint" data-i18n="transferSelectHint"></p>
-        <p id="localSftpError" class="panel-error hidden" role="alert"></p>
-        <div class="local-sftp-scroll">
-          <table class="sftp-table"><thead><tr><th data-i18n="colName"></th><th data-i18n="colSize"></th><th data-i18n="colDate"></th></tr></thead><tbody id="localSftpBody"></tbody></table>
-        </div>
-      </div>
-      <div class="dlg-actions">
-        <button class="btn" value="cancel" data-i18n="cancel"></button>
-        <button class="btn btn-primary" id="localSftpSubmit" value="upload" disabled data-i18n="transferSelectUpload"></button>
-      </div>
-    </form>
-  </dialog>
-
   <dialog id="dlgImport">
     <div class="dlg-head"><h2 data-i18n="importTitle"></h2></div>
     <div class="dlg-body">

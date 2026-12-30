@@ -22,11 +22,12 @@ import {
   ImportFromPath,
   ImportConfirmedReplacement,
   SftpList,
-  SftpLocalList,
+  TerminalWorkingDir,
   SftpPreviewTransfer,
   SftpBatchTransfer,
   PickFolder,
   PickOpenFiles,
+  PickOpenFolders,
   SftpDelete,
   SftpRename,
   SftpChmod,
@@ -82,7 +83,7 @@ const I18N = {
     srvAuth: "Вход", authPass: "Пароль", authKey: "Ключ", srvPassword: "Пароль", srvKey: "Файл ключа",
     passKeep: "Пусто — не менять",
     secMain: "Основное", secSSH: "SSH", testConn: "Проверить",
-    hkSearch: "Поиск сервера", hkNewConn: "Новое подключение", hkReconnect: "Переподключить", hkCloseTab: "Закрыть вкладку",
+    hkSearch: "Поиск сервера", hkNewConn: "Новое подключение", hkReconnect: "Переподключить", hkCloseTab: "Закрыть вкладку", hkNextTab: "Следующая вкладка", hkPrevTab: "Предыдущая вкладка",
     ctxConnect: "Подключить", ctxEdit: "Изменить", ctxDelete: "Удалить", ctxRename: "Переименовать", ctxChmod: "Права", ctxDownload: "Скачать",
     colName: "Имя", colSize: "Размер", colDate: "Изменён", emptyServers: "Нет серверов — «Добавить».",
     allFolders: "Все", confirmDelete: "Удалить?", confirmDeleteFile: "Удалить файл?", ready: "Готов",
@@ -130,7 +131,7 @@ const I18N = {
     srvAuth: "Auth", authPass: "Password", authKey: "Key file", srvPassword: "Password", srvKey: "Key path",
     passKeep: "Leave empty to keep",
     secMain: "Main", secSSH: "SSH", testConn: "Test",
-    hkSearch: "Find server", hkNewConn: "New connection", hkReconnect: "Reconnect", hkCloseTab: "Close tab",
+    hkSearch: "Find server", hkNewConn: "New connection", hkReconnect: "Reconnect", hkCloseTab: "Close tab", hkNextTab: "Next tab", hkPrevTab: "Previous tab",
     ctxConnect: "Connect", ctxEdit: "Edit", ctxDelete: "Delete", ctxRename: "Rename", ctxChmod: "Permissions", ctxDownload: "Download",
     colName: "Name", colSize: "Size", colDate: "Modified", emptyServers: "No servers — click Add.",
     allFolders: "All", confirmDelete: "Delete?", confirmDeleteFile: "Delete file?", ready: "Ready",
@@ -141,13 +142,16 @@ const I18N = {
   },
 };
 
-Object.assign(I18N.ru,{upload:"Загрузить файлы",uploadFolder:"Загрузить папки и файлы",transferSelectUpload:"Загрузить выбранное",download:"Скачать",transferSource:"Источник",transferDestination:"Назначение",transferOwner:"UID / GID",transferConflict:"Файл уже существует",transferReplace:"Заменить",transferSkip:"Пропустить",transferApplyAll:"Применить к оставшимся совпадениям",transferLocalTitle:"Выбор папок и файлов",transferSelectHint:"Ctrl — отдельные элементы, Shift — диапазон. Двойной щелчок открывает папку.",transferBrowse:"Выбрать каталог…",transferAwaiting:"Ожидается решение о замене",transferCancelled:"Передача отменена",transferUploading:"Загрузка",transferDownloading:"Скачивание",skippedConflicts:"Пропущено совпадений",bytesUnit:"байт"});
-Object.assign(I18N.en,{upload:"Upload files",uploadFolder:"Upload folders and files",transferSelectUpload:"Upload selected",download:"Download",transferSource:"Source",transferDestination:"Destination",transferOwner:"UID / GID",transferConflict:"File already exists",transferReplace:"Replace",transferSkip:"Skip",transferApplyAll:"Apply to remaining conflicts",transferLocalTitle:"Select folders and files",transferSelectHint:"Ctrl selects individual items, Shift selects a range. Double-click to open a folder.",transferBrowse:"Choose directory…",transferAwaiting:"Waiting for overwrite confirmation",transferCancelled:"Transfer cancelled",transferUploading:"Uploading",transferDownloading:"Downloading",skippedConflicts:"Conflicts skipped",bytesUnit:"bytes"});
+Object.assign(I18N.ru,{upload:"Загрузить файлы",uploadFolder:"Загрузить папки",download:"Скачать",transferSource:"Источник",transferDestination:"Назначение",transferOwner:"UID / GID",transferConflict:"Файл уже существует",transferReplace:"Заменить",transferSkip:"Пропустить",transferApplyAll:"Применить к оставшимся совпадениям",transferAwaiting:"Ожидается решение о замене",transferCancelled:"Передача отменена",transferUploading:"Загрузка",transferDownloading:"Скачивание",skippedConflicts:"Пропущено совпадений",bytesUnit:"байт"});
+Object.assign(I18N.en,{upload:"Upload files",uploadFolder:"Upload folders",download:"Download",transferSource:"Source",transferDestination:"Destination",transferOwner:"UID / GID",transferConflict:"File already exists",transferReplace:"Replace",transferSkip:"Skip",transferApplyAll:"Apply to remaining conflicts",transferAwaiting:"Waiting for overwrite confirmation",transferCancelled:"Transfer cancelled",transferUploading:"Uploading",transferDownloading:"Downloading",skippedConflicts:"Conflicts skipped",bytesUnit:"bytes"});
 Object.assign(I18N.ru,{authTitle:"Авторизация SSH",rememberSecret:"Сохранить в Windows",keyPassphrase:"Пароль ключа",keyPassphraseInvalid:"Неверный пароль ключа или повреждённый ключ.",keyRejected:"Сервер отклонил ключ. Проверьте пользователя и выбранный ключ.",connecting:"Подключение…",parentFolder:"Родительский каталог",folderRoot:"Без папки",authFailed:"Не удалось войти",selectServer:"Выберите сервер",noSsh:"Нет активной SSH-сессии",renameFolder:"Переименовать папку",deleteFolder:"Удалить папку",folderNotEmpty:"Папка не пуста",logHint:"Один читаемый текстовый файл на сессию. Настройки применяются к новым сессиям."});
 Object.assign(I18N.en,{authTitle:"SSH authentication",rememberSecret:"Save in Windows",keyPassphrase:"Key passphrase",keyPassphraseInvalid:"Incorrect key passphrase or damaged key.",keyRejected:"The server rejected the selected key. Check the user and key.",connecting:"Connecting…",parentFolder:"Parent directory",folderRoot:"No folder",authFailed:"Authentication failed",selectServer:"Select a server",noSsh:"No active SSH session",renameFolder:"Rename folder",deleteFolder:"Delete folder",folderNotEmpty:"Folder is not empty",logHint:"One readable text file per session. Log settings apply to new sessions."});
 
 Object.assign(I18N.ru,{startHint:"Выберите сервер в боковой панели. Двойной щелчок открывает сессию.",serverMore:"Импорт и экспорт",retry:"Повторить подключение",failure:"Не удалось подключиться",authNeeded:"Введите пароль для входа на сервер.",keyNeeded:"Введите пароль закрытого ключа.",authRejected:"Сервер отклонил данные для входа. Проверьте пользователя и пароль или ключ.",netFailure:"Не удалось связаться с сервером. Проверьте адрес, порт и доступность сети.",hostChanged:"Ключ сервера изменился. Подключение остановлено для вашей безопасности.",hostNotTrusted:"Ключ сервера не подтверждён.",keyFailure:"Не удалось прочитать закрытый ключ. Проверьте файл и его формат.",shellFailure:"Вход выполнен, но сервер не открыл терминал.",logFailure:"Не удалось открыть файл журнала сессии. Проверьте папку логов в настройках.",secretFailure:"Не удалось сохранить данные входа в Windows.",profileFailure:"Проверьте параметры подключения.",unknownFailure:"Подключение не открыто. Подробности ниже.",terminalFailure:"Вход выполнен, но не удалось показать вкладку терминала.",connectedWarning:"Терминал подключён. ",logWriteFailure:"Не удалось записать журнал сессии. Проверьте папку логов.",stageNetwork:"Подключение к серверу…",stageHost:"Проверка ключа сервера…",stageQuestion:"Ожидается ответ на вопрос сервера…",stageShell:"Открытие терминала…",stageLog:"Подготовка журнала…",stageTerminal:"Запуск вкладки терминала…",startupFailure:"Не удалось открыть данные программы",panelExpand:"Показать панель",panelCollapse:"Свернуть панель",localFailure:"Не удалось открыть локальный терминал",sessionEnded:"Сессия завершена",noServersFound:"Серверы не найдены",folderDuplicate:"Папка с таким именем уже существует",authRequired:"Требуется пароль",connWarning:"Предупреждение сессии",reconnectFailed:"Переподключение не удалось",saveFailed:"Не удалось сохранить подключение",checking:"Проверяю подключение…",overwriteFile:"Файл уже существует. Заменить?"});
 Object.assign(I18N.en,{startHint:"Select a server in the side panel. Double-click to open a session.",serverMore:"Import and export",retry:"Retry connection",failure:"Connection failed",authNeeded:"Enter the server password.",keyNeeded:"Enter the private key passphrase.",authRejected:"The server rejected the credentials. Check the user and password or key.",netFailure:"Cannot reach the server. Check the address, port and network.",hostChanged:"The server key changed. Connection stopped for your security.",hostNotTrusted:"The server key was not trusted.",keyFailure:"Cannot read the private key. Check its file and format.",shellFailure:"Authentication succeeded, but the server did not open a terminal.",logFailure:"Cannot open the session log. Check the log folder in Settings.",secretFailure:"Cannot save the credentials in Windows.",profileFailure:"Check the connection settings.",unknownFailure:"The connection did not open. See details below.",terminalFailure:"Authentication succeeded, but the terminal tab could not be displayed.",connectedWarning:"The terminal is connected. ",logWriteFailure:"Could not write the session log. Check the log folder.",stageNetwork:"Connecting to the server…",stageHost:"Verifying the server key…",stageQuestion:"Waiting for an answer to the server question…",stageShell:"Opening the terminal…",stageLog:"Preparing session log…",stageTerminal:"Opening the terminal tab…",startupFailure:"Cannot open application data",panelExpand:"Show panel",panelCollapse:"Hide panel",localFailure:"Cannot open the local terminal",sessionEnded:"Session ended",noServersFound:"No matching servers",folderDuplicate:"A folder with this name already exists",authRequired:"Password required",connWarning:"Session warning",reconnectFailed:"Reconnect failed",saveFailed:"Cannot save the connection",checking:"Testing connection…",overwriteFile:"The file already exists. Replace it?"});
+
+Object.assign(I18N.ru,{sftpFollow:"Следовать за терминалом",sftpFollowUnavailable:"Каталог терминала недоступен"});
+Object.assign(I18N.en,{sftpFollow:"Follow terminal",sftpFollowUnavailable:"Terminal directory unavailable"});
 
 const DEFAULT_TERMINAL_FONT = "DejaVu Sans Mono";
 const PASTE_CONFIRM_LIMIT = 500;
@@ -176,7 +180,8 @@ const state = {
   activeSftpSession: null,
   activePanel: "servers", selectedProfile: "", selectedFolder: "", collapsedFolders: new Set(),
   pending: new Map(), pendingClosed: new Map(), pendingWarnings: new Map(), retired: new Set(), connecting: new Set(),
-  sftpEpoch: 0, sftpStates: new Map(), folderTransfer:null, attempts: new Map(), activeAttempt: null, initialized: false,
+  sftpFollow:false, sftpFollowGeneration:0, sftpFollowTimer:null,
+  sftpEpoch: 0, sftpStates: new Map(), sftpPicking:false, folderTransfer:null, attempts: new Map(), activeAttempt: null, initialized: false,
 
   editingProfile: null,
   promptCb: null,
@@ -219,6 +224,7 @@ function applyI18n() {
   }
   document.querySelectorAll("[data-title]").forEach(el => {el.title=t(el.dataset.title);el.setAttribute("aria-label",el.title);});
   updatePanelLabels();
+  renderSftpFollowControl();
 }
 
 function setStatusKind(kind) {
@@ -497,10 +503,20 @@ function createTerm(sessionId,kind){
       s.input=s.input.then(()=>{if(s.connected&&state.sessions.get(sessionId)===s)return WriteTerminal(sessionId,d);}).catch(e=>terminalFailure(sessionId,e));
     });
     bindTerminalClipboard(term,screen,sessionId);
+    if(kind==="ssh")term.parser.registerOscHandler(7,data=>{
+      const session=state.sessions.get(sessionId);
+      if(session){
+        session.oscCwd=reportedWorkingDir(session,data);
+        if(session.oscCwd)requestSftpFollow(sessionId);
+      }
+      return true;
+    });
     term.attachCustomKeyEventHandler(e=>{
-      if(e.type==="keydown"&&e.ctrlKey&&e.shiftKey&&!e.altKey&&!e.metaKey){
-        if(e.key.toLowerCase()==="c"||e.code==="KeyC"){e.preventDefault();copyTerminalSelection(term);return false;}
-        if(e.key.toLowerCase()==="v"||e.code==="KeyV"){e.preventDefault();void pasteFromClipboard(sessionId);return false;}
+      if(e.type==="keydown"&&e.ctrlKey&&!e.altKey&&!e.metaKey){
+        // Use the physical V key in both keyboard layouts. Keep clipboard
+        // confirmation identical to paste events and right-click.
+        if(e.key.toLowerCase()==="v"||e.code==="KeyV"){e.preventDefault();if(!e.repeat)void pasteFromClipboard(sessionId);return false;}
+        if(e.shiftKey&&(e.key.toLowerCase()==="c"||e.code==="KeyC")){e.preventDefault();copyTerminalSelection(term);return false;}
       }
       return true;
     });
@@ -517,6 +533,16 @@ function activateSession(id){
   updateChrome();switchSftpSession(s.type==="ssh"&&s.connected?id:null);
   requestAnimationFrame(()=>{if(state.activeSession===id){s.fit.fit();if(s.connected){s.term.focus();queueResize(id,s.term.cols,s.term.rows);}else s.stop.focus({preventScroll:true});}});
   document.fonts.ready.then(()=>{if(state.activeSession===id&&state.sessions.get(id)===s){s.term.refresh(0,s.term.rows-1);s.fit.fit();}});
+}
+function activateRelativeTab(direction){
+  const tabs=[...document.querySelectorAll("#tabbar .tab")];
+  if(!tabs.length)return;
+  const index=tabs.findIndex(tab=>tab.classList.contains("active"));
+  const next=tabs[index<0?(direction>0?0:tabs.length-1):(index+direction+tabs.length)%tabs.length];
+  if(next.classList.contains("active"))return;
+  if(next.dataset.sessionId)activateSession(next.dataset.sessionId);
+  else if(next.dataset.attemptId)activateAttempt(next.dataset.attemptId);
+  next.scrollIntoView({block:"nearest",inline:"nearest"});
 }
 function activateLastTab(){
   const tab=[...document.querySelectorAll("#tabbar .tab")].pop();
@@ -582,13 +608,61 @@ function buildTab(title,kind,onOpen,onClose){
   tab.querySelector(".title").textContent=title;tab.title=title;
   const close=tab.querySelector(".close");close.title=t("hkCloseTab");close.setAttribute("aria-label",close.title);
   close.addEventListener("click",e=>{e.stopPropagation();onClose();});
+  tab.draggable=true;
+  tab.addEventListener("mousedown",e=>{tab.draggable=!e.target.closest(".close");});
   tab.addEventListener("click",onOpen);tab.addEventListener("keydown",e=>{if(e.target===tab&&["Enter"," "].includes(e.key)){e.preventDefault();onOpen();}});
   return tab;
+}
+// Move only the tab node. Terminal panes, SSH handles and session IDs stay intact.
+function bindTabReordering(){
+  const bar=document.getElementById("tabbar");
+  let source=null, target=null, after=false;
+  const clearMarker=()=>{target?.classList.remove("drop-before","drop-after");target=null;};
+  const clear=()=>{clearMarker();source?.classList.remove("tab-dragging");source=null;};
+  bar.addEventListener("dragstart",e=>{
+    const tab=e.target.closest(".tab");
+    if(!tab||!tab.draggable||e.target.closest(".close")||!e.dataTransfer){e.preventDefault();return;}
+    clear();source=tab;source.classList.add("tab-dragging");
+    e.dataTransfer.effectAllowed="move";
+    e.dataTransfer.setData("text/plain","NephilTerm tab");
+  });
+  const locate=e=>{
+    clearMarker();
+    if(!source?.isConnected||source.parentElement!==bar)return;
+    const tabs=[...bar.querySelectorAll(".tab")],tab=e.target.closest(".tab");
+    if(tab===source)return;
+    if(tab&&tabs.includes(tab)){
+      const rect=tab.getBoundingClientRect();
+      target=tab;after=e.clientX>=rect.left+rect.width/2;
+    }else if(tabs.length){
+      const other=tabs.filter(t=>t!==source);
+      if(!other.length)return;
+      target=other.find(t=>e.clientX<t.getBoundingClientRect().left)||other.at(-1);
+      after=e.clientX>=target.getBoundingClientRect().left+target.getBoundingClientRect().width/2;
+    }
+    target?.classList.add(after?"drop-after":"drop-before");
+  };
+  bar.addEventListener("dragover",e=>{
+    if(!source?.isConnected)return;
+    e.preventDefault();e.dataTransfer.dropEffect="move";
+    const rect=bar.getBoundingClientRect();
+    if(e.clientX<rect.left+24)bar.scrollLeft-=18;
+    else if(e.clientX>rect.right-24)bar.scrollLeft+=18;
+    locate(e);
+  });
+  bar.addEventListener("dragleave",e=>{if(!bar.contains(e.relatedTarget))clearMarker();});
+  bar.addEventListener("drop",e=>{
+    if(!source?.isConnected)return;
+    e.preventDefault();locate(e);
+    if(target?.isConnected&&target!==source)bar.insertBefore(source,after?target.nextSibling:target);
+    clear();updateChrome();
+  });
+  bar.addEventListener("dragend",clear);
 }
 function registerSession(id,title,kind,profileID,activate=true,replaceTab=null){
   let bundle,tab;const previousSession=state.activeSession,previousAttempt=state.activeAttempt;
   try{
-    bundle=createTerm(id,kind);const session={...bundle,title,profileID};state.sessions.set(id,session);
+    bundle=createTerm(id,kind);const session={...bundle,title,profileID,profileHost:state.profiles.find(p=>p.id===profileID)?.host};state.sessions.set(id,session);
     for(const bytes of state.pending.get(id)||[])session.term.write(bytes);state.pending.delete(id);
     tab=buildTab(title,kind,()=>activateSession(id),()=>requestCloseSession(id));tab.dataset.sessionId=id;
     if(replaceTab?.isConnected)replaceTab.replaceWith(tab);else document.getElementById("tabbar").appendChild(tab);
@@ -893,6 +967,7 @@ function applyPanelLayout() {
   const divider=document.getElementById("panelDivider");divider.classList.toggle("left",state.settings.panelSide==="left");divider.classList.toggle("collapsed",!!state.settings.panelCollapsed);
   document.documentElement.style.setProperty("--panel-width",Math.max(220,Math.min(520,state.settings.panelWidth||280))+"px");
   updatePanelLabels();
+  if(!state.settings.panelCollapsed)requestSftpFollow();
 }
 
 function updatePanelLabels(){
@@ -1069,6 +1144,8 @@ function openSettingsDlg() {
   document.getElementById("hkNewConn").value = hk.newConn ?? "ctrl+shift+n";
   document.getElementById("hkReconnect").value = hk.reconnect ?? "ctrl+shift+r";
   document.getElementById("hkCloseTab").value = hk.closeTab ?? "ctrl+shift+w";
+  document.getElementById("hkNextTab").value = hk.nextTab ?? "ctrl+tab";
+  document.getElementById("hkPrevTab").value = hk.prevTab ?? "ctrl+shift+tab";
   if (!s.logDirectory && state.defaultLogDir) {
     document.getElementById("setLogDir").value = state.defaultLogDir;
   }
@@ -1113,6 +1190,8 @@ async function saveSettingsFromDialog() {
     newConn: document.getElementById("hkNewConn").value.trim(),
     reconnect: document.getElementById("hkReconnect").value.trim(),
     closeTab: document.getElementById("hkCloseTab").value.trim(),
+    nextTab: document.getElementById("hkNextTab").value.trim(),
+    prevTab: document.getElementById("hkPrevTab").value.trim(),
   };
   await SaveSettings(s);
   state.settings = s;
@@ -1143,27 +1222,106 @@ function formatDate(unix) {
 }
 
 function showPanel(panel) {
+  invalidateSftpFollow();
   state.activePanel=panel;
   document.querySelectorAll("#sidebar .sidebar-tabs button").forEach(b=>b.classList.toggle("active",b.dataset.panel===panel));
   document.getElementById("panelServers").classList.toggle("hidden",panel!=="servers");
   document.getElementById("panelSftp").classList.toggle("hidden",panel!=="sftp");
-  if(panel==="sftp")renderSftp();
+  if(panel==="sftp"){renderSftp();requestSftpFollow();}
 }
 function switchSftpSession(id) {
+  invalidateSftpFollow();
   state.sftpEpoch++;state.activeSftpSession=id;
   if(id&&!state.sftpStates.has(id))state.sftpStates.set(id,{path:".",selection:new Set(),anchor:null,sortKey:"name",sortDir:1,loaded:false});
-  const data=state.sftpStates.get(id);if(data){data.selection=new Set();data.anchor=null;data.loaded=false;}
+  const data=state.sftpStates.get(id);if(data){data.selection=new Set();data.anchor=null;data.loaded=false;data.loading=false;}
   document.getElementById("sftpBody").innerHTML="";document.getElementById("sftpError").classList.add("hidden");
   document.getElementById("sftpPathLabel").textContent=data?.path||".";
   refreshSftpButtons();updateSftpSort();renderFolderTransfer();
-  if(state.activePanel==="sftp")renderSftp();
+  if(state.activePanel==="sftp"){renderSftp();requestSftpFollow();}
 }
 function sftpContext(){
  const id=state.activeSftpSession,s=state.sessions.get(id);
  return id&&!state.forceHome&&state.activeSession===id&&s?.type==="ssh"&&s.connected?{id,s,data:state.sftpStates.get(id)}:null;
 }
+// OSC 7 may be emitted by shells on systems without Linux /proc. Only accept
+// an absolute file URI explicitly naming this SSH profile's host: a different
+// host (e.g. SSH started inside the terminal) is not this SFTP connection.
+function reportedWorkingDir(session,data){
+  try{
+    if(!/^file:\/\//i.test(data))return null;
+    const url=new URL(data),host=session.profileHost;
+    if(!host||!url.hostname||url.hostname.toLowerCase()!==host.toLowerCase()||url.username||url.password||url.search||url.hash)return null;
+    const path=decodeURIComponent(url.pathname);
+    return path.startsWith("/")&&!path.includes("\0")?path:null;
+  }catch{return null;}
+}
+function followSftpContext(){
+  return state.sftpFollow&&state.activePanel==="sftp"&&!state.settings.panelCollapsed?sftpContext():null;
+}
+function followSftpBlocked(){
+  return !!state.folderTransfer?.running||!!state.sftpPicking||!!document.querySelector("dialog[open]")||!document.getElementById("ctxMenu").classList.contains("hidden");
+}
+function invalidateSftpFollow(){
+  clearTimeout(state.sftpFollowTimer);state.sftpFollowTimer=null;
+  state.sftpFollowGeneration++;
+}
+function renderSftpFollowControl(){
+  const c=sftpContext(),checkbox=document.getElementById("sftpFollow"),status=document.getElementById("sftpFollowStatus");
+  checkbox.checked=state.sftpFollow;checkbox.disabled=!c;
+  status.textContent=state.sftpFollow&&c?.data.followUnavailable?t("sftpFollowUnavailable"):"";
+  status.classList.toggle("hidden",!status.textContent);
+}
+function requestSftpFollow(id=null){
+  const c=followSftpContext();
+  if(!c||id&&c.id!==id)return;
+  const now=Date.now();
+  if(!c.data.followPending)c.data.followSince=now;
+  c.data.followPending=true;
+  if(c.data.followBusy||followSftpBlocked()||c.data.loading)return;
+  clearTimeout(state.sftpFollowTimer);
+  // Debounce normal terminal bursts but keep a 2.5-second trailing maximum
+  // and at most one query start every two seconds per active connection.
+  const delay=Math.max(0,2000-(now-(c.data.followStarted||0)),Math.min(500,2500-(now-c.data.followSince)));
+  state.sftpFollowTimer=setTimeout(()=>{state.sftpFollowTimer=null;void followSftpDirectory(c.id);},delay);
+}
+async function followSftpDirectory(id){
+  const c=followSftpContext();
+  if(!c||c.id!==id||!c.data.followPending||c.data.followBusy||followSftpBlocked()||c.data.loading)return;
+  const data=c.data,epoch=state.sftpEpoch,generation=state.sftpFollowGeneration;
+  const valid=()=>followSftpContext()?.data===data&&state.sftpFollowGeneration===generation&&state.sftpEpoch===epoch&&!followSftpBlocked();
+  data.followPending=false;data.followBusy=true;data.followStarted=Date.now();
+  try{
+    let path;
+    // Prefer the actual login shell cwd from the verified SSH transport.
+    try{path=await TerminalWorkingDir(id);}catch{path=c.s.oscCwd;}
+    if(!valid())return;
+    if(!path||!path.startsWith("/"))throw Error("Terminal directory unavailable");
+    data.followUnavailable=false;
+    // Manual SFTP browsing and selection must survive an unchanged cwd.
+    if((path===data.followPath||path===data.path)&&data.loaded){data.followPath=path;renderSftpFollowControl();return;}
+    // Keep the existing SFTP listing usable when the shell cwd is inaccessible
+    // to the SFTP subsystem; apply the new directory only after a successful list.
+    const result=await SftpList(id,path);
+    if(!valid())return;
+    data.followPath=path;
+    if(result.path!==data.path||!data.loaded){
+      const nextEpoch=++state.sftpEpoch;
+      data.path=result.path;data.items=result.items||[];data.selection=new Set();data.anchor=null;data.loaded=true;
+      document.getElementById("sftpPathLabel").textContent=result.path;
+      document.getElementById("sftpError").classList.add("hidden");
+      refreshSftpButtons();updateSftpSort();renderSftpRows(c,nextEpoch);
+    }
+    renderSftpFollowControl();
+  }catch{
+    if(valid()){data.followUnavailable=true;renderSftpFollowControl();}
+  }finally{
+    data.followBusy=false;
+    if(data.followPending)requestSftpFollow(id);
+  }
+}
 function refreshSftpButtons() {
   const c=sftpContext(),selected=c?.data.selection.size;
+  renderSftpFollowControl();
   for(const a of ["sftp-refresh","sftp-up","sftp-upload","sftp-upload-folder","sftp-download-sel","sftp-delete-sel"]){
     const b=document.querySelector(`[data-action="${a}"]`);
     b.disabled=!c||(a==="sftp-up"&&[".","/"].includes(c.data.path))||(["sftp-upload","sftp-upload-folder","sftp-download-sel","sftp-delete-sel"].includes(a)&&!!state.folderTransfer?.running)||(["sftp-upload","sftp-upload-folder"].includes(a)&&!c.data.loaded)||(a==="sftp-download-sel"&&!selected)||(a==="sftp-delete-sel"&&!selected);
@@ -1206,13 +1364,14 @@ async function renderSftp() {
   const epoch=++state.sftpEpoch,c=sftpContext(),body=document.getElementById("sftpBody");body.innerHTML="";
   const error=document.getElementById("sftpError");error.classList.add("hidden");error.textContent="";
   if(!c){document.getElementById("sftpPathLabel").textContent=t("noSsh");refreshSftpButtons();updateSftpSort();return;}
-  c.data.selection=new Set();c.data.anchor=null;c.data.loaded=false;document.getElementById("sftpPathLabel").textContent=c.data.path;refreshSftpButtons();updateSftpSort();
+  c.data.selection=new Set();c.data.anchor=null;c.data.loaded=false;c.data.loading=true;document.getElementById("sftpPathLabel").textContent=c.data.path;refreshSftpButtons();updateSftpSort();
   const path=c.data.path;
   try {
     const result=await SftpList(c.id,path);
     if(epoch!==state.sftpEpoch||sftpContext()?.id!==c.id||c.data.path!==path)return;
     c.data.path=result.path;c.data.items=result.items||[];c.data.loaded=true;document.getElementById("sftpPathLabel").textContent=result.path;refreshSftpButtons();updateSftpSort();renderSftpRows(c,epoch);
   }catch(e){if(epoch===state.sftpEpoch){error.textContent=errorText(e);error.classList.remove("hidden");setStatus(t("error"),errorText(e),"err");}}
+  finally{if(epoch===state.sftpEpoch){c.data.loading=false;if(c.data.followPending)requestSftpFollow(c.id);}}
 }
 function selectFileRow(data,items,it,event){
   const paths=items.map(x=>x.path);
@@ -1485,51 +1644,22 @@ async function runTransfer(sid,direction,sources,destination,saveAs=false){
   finally{
     job.running=false;job.confirming=false;
     if(state.activePanel==="sftp"&&sftpContext()?.id===sid&&direction==="upload")await renderSftp();
-    refreshSftpButtons();renderFolderTransfer();
+    refreshSftpButtons();renderFolderTransfer();requestSftpFollow(sid);
   }
 }
 async function sftpDownload(sid,items){
   requireSftp(sid);
   if(!items.length)return;
   const saveAs=items.length===1&&!items[0].isDir;
-  const local=saveAs?await PickSaveFile(items[0].name):await PickFolder();
+  const local=await pickSftpPath(()=>saveAs?PickSaveFile(items[0].name):PickFolder());
   if(local){requireSftp(sid);await runTransfer(sid,"download",items.map(it=>it.path),local,saveAs);}
 }
 
-async function pickUploadSources(){
-  const initial=state.localUploadPath||"";
-  const dialog=document.getElementById("dlgSftpLocal"),body=document.getElementById("localSftpBody");
-  const pick={selection:new Set(),anchor:null,path:initial,items:[],sortKey:"name",sortDir:1};
-  const submit=document.getElementById("localSftpSubmit"),error=document.getElementById("localSftpError");
-  let generation=0;
-  async function loadLocal(directory){
-    const seq=++generation;submit.disabled=true;error.classList.add("hidden");body.replaceChildren();
-    pick.selection.clear();pick.anchor=null;
-    try{
-      const data=await SftpLocalList(directory);if(seq!==generation)return;
-      pick.path=data.path;state.localUploadPath=data.path;pick.items=data.items||[];
-      document.getElementById("localSftpPath").textContent=pick.path;
-      const items=sortedSftpItems(pick);
-      if(data.parent){
-        const up=document.createElement("tr");up.className="sftp-parent";up.innerHTML='<td><i class="glyph parent-up"></i>..</td><td></td><td></td>';
-        up.title=t("parentFolder");up.tabIndex=0;
-        up.addEventListener("click",()=>void loadLocal(data.parent));
-        up.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();void loadLocal(data.parent);}});
-        body.appendChild(up);
-      }
-      for(const it of items){
-        const tr=fileRow(it);
-        tr.addEventListener("click",e=>{selectFileRow(pick,items,it,e);markSelectedRows(body,pick.selection);submit.disabled=!pick.selection.size;});
-        tr.addEventListener("dblclick",e=>{if(it.isDir&&!e.ctrlKey&&!e.shiftKey)void loadLocal(it.path);});
-        body.appendChild(tr);
-      }
-    }catch(e){if(seq===generation){error.textContent=errorText(e);error.classList.remove("hidden");}}
-  }
-  const browse=document.getElementById("localSftpBrowse");
-  browse.onclick=async()=>{try{const next=await PickFolder();if(next&&dialog.open)await loadLocal(next);}catch(e){error.textContent=errorText(e);error.classList.remove("hidden");}};
-  const choice=dialogChoice(dialog);await loadLocal(initial);
-  const selected=await choice;browse.onclick=null;generation++;
-  return selected==="upload"?Array.from(pick.selection):[];
+async function pickSftpPath(picker){
+  if(state.sftpPicking)return null;
+  state.sftpPicking=true;
+  try{return await picker();}
+  finally{state.sftpPicking=false;requestSftpFollow();}
 }
 
 async function sftpRename(sid,it){
@@ -1546,10 +1676,10 @@ async function sftpChmod(sid,it){
 }
 
 
-function matchHotkey(e,combo){
+function matchHotkey(e,combo,allowRepeat=false){
  if(!combo)return false;
  const parts=combo.toLowerCase().split("+").map(s=>s.trim()).filter(Boolean),key=parts.pop();
- if(!key||e.repeat)return false;
+ if(!key||(!allowRepeat&&e.repeat))return false;
  return parts.includes("ctrl")===e.ctrlKey&&parts.includes("shift")===e.shiftKey&&parts.includes("alt")===e.altKey&&parts.includes("meta")===e.metaKey&&e.key.toLowerCase()===key;
 }
 
@@ -1655,12 +1785,12 @@ async function runAction(a) {
   if(a==="sftp-up")navigateSftpParent();
   if(a==="sftp-upload-folder"){
     const c=sftpContext();if(!c||state.folderTransfer?.running)return;
-    const destination=c.data.path,sources=await pickUploadSources();
-    if(sources.length){requireSftp(c.id);await runTransfer(c.id,"upload",sources,destination);}
+    const destination=c.data.path,sources=await pickSftpPath(PickOpenFolders);
+    if(sources?.length){requireSftp(c.id);await runTransfer(c.id,"upload",sources,destination);}
   }
   if(a==="sftp-upload"){
     const c=sftpContext();if(!c||state.folderTransfer?.running)return;
-    const destination=c.data.path,sources=await PickOpenFiles();
+    const destination=c.data.path,sources=await pickSftpPath(PickOpenFiles);
     if(sources?.length){requireSftp(c.id);await runTransfer(c.id,"upload",sources,destination);}
   }
   if(a==="sftp-download-sel"){const c=sftpContext();if(c&&!state.folderTransfer?.running)await sftpDownload(c.id,selectedRemote(c));}
@@ -1669,7 +1799,9 @@ async function runAction(a) {
 }
 
 document.addEventListener("click", async (e) => {
-  document.getElementById("ctxMenu").classList.add("hidden");
+  const ctxMenu=document.getElementById("ctxMenu"),wasOpen=!ctxMenu.classList.contains("hidden");
+  ctxMenu.classList.add("hidden");
+  if(wasOpen)requestSftpFollow();
   if (!e.target.closest(".menu-item")) closeMenus();
 
   const inMenuDrop = e.target.closest(".menu-drop");
@@ -1690,6 +1822,13 @@ document.querySelectorAll('input[name="importMode"]').forEach((r) => {
 });
 for(const id of ["serverSearch","homeSearch"])document.getElementById(id).addEventListener("input",e=>renderServerLists(e.target.value));
 document.querySelectorAll(".sftp-sort").forEach(btn=>btn.addEventListener("click",()=>sortSftp(btn.dataset.sort)));
+document.getElementById("sftpFollow").addEventListener("change",e=>{
+  invalidateSftpFollow();
+  state.sftpFollow=e.target.checked;
+  if(state.sftpFollow){for(const data of state.sftpStates.values()){data.followPath=null;data.followUnavailable=false;}requestSftpFollow();}
+  renderSftpFollowControl();
+});
+document.querySelectorAll("dialog").forEach(dialog=>dialog.addEventListener("close",()=>requestSftpFollow()));
 
 document.querySelectorAll(".menu-item > button").forEach((b) => {
   b.addEventListener("click", (e) => {
@@ -1743,7 +1882,7 @@ EventsOn("app:confirmExit",id=>{void showExitDialog(id).catch(err=>showError(t("
 EventsOn("term:output",payload=>{
   if(state.retired.has(payload.id))return;
   const bytes=b64ToBytes(payload.data),s=state.sessions.get(payload.id);
-  if(s?.term)s.term.write(bytes);
+  if(s?.term){s.term.write(bytes);requestSftpFollow(payload.id);}
   else{
     const pending=state.pending.get(payload.id)||[];
     pending.push(bytes);state.pending.set(payload.id,pending);
@@ -1757,8 +1896,42 @@ EventsOn("auth:questionClosed",q=>closeSSHQuestion(q.id));
 EventsOn("sftp:folderProgress",p=>{const job=state.folderTransfer;if(job?.id===p.transferId&&job.sid===p.sessionId){job.progress=p.progress;renderFolderTransfer();}});
 EventsOn("session:opened",()=>{});
 }
+// Form fields retain their standard keyboard behavior. Only explicit right-click
+// inserts clipboard text, with native caret/selection and input event handling.
+const editableField = 'input:not([readonly]):not(:disabled):is([type="text"],[type="search"],[type="password"],[type="number"]), textarea:not([readonly]):not(:disabled):not(.xterm-helper-textarea)';
+let fieldPasteRequest=0;
+// A right-click in an already focused field must not discard the current text
+// selection before the clipboard arrives. Unfocused fields keep normal click
+// positioning and are focused by the paste handler.
+document.addEventListener("mousedown",e=>{
+  if(e.button===2&&e.target===document.activeElement&&e.target.matches?.(editableField))e.preventDefault();
+},true);
+document.addEventListener("contextmenu",async e=>{
+  if(e.button!==2||!(e.target instanceof Element)||!e.target.matches(editableField))return;
+  const field=e.target;
+  e.preventDefault();e.stopImmediatePropagation();
+  field.focus();
+  const request=++fieldPasteRequest,original=field.value;
+  try{
+    if(clipboardWrite)await clipboardWrite;
+    const text=await window.runtime.ClipboardGetText();
+    if(request!==fieldPasteRequest||document.activeElement!==field||!field.isConnected||!field.matches(editableField)||field.value!==original||!text)return;
+    // Chromium's editing command inserts at the caret, preserves undo and fires
+    // the same input event as typing. It also handles numeric inputs correctly.
+    document.execCommand("insertText",false,text);
+  }catch(err){showError(t("clipboardFailure"),err);}
+},true);
+bindTabReordering();
 window.addEventListener("keydown",e=>{
-  if(!state.initialized||document.querySelector("dialog[open]")||e.target instanceof Element&&e.target.matches("input,textarea,select")&&!e.target.classList.contains("xterm-helper-textarea"))return;
+  if(!state.initialized||document.querySelector("dialog[open]"))return;
+  const hk=state.settings.hotkeys||{};
+  // Never steal the ordinary Ctrl+C/V gestures from the shell or form fields.
+  const clipboardKey=e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&["KeyC","KeyV"].includes(e.code);
+  if(!clipboardKey){
+    const direction=matchHotkey(e,hk.nextTab??"ctrl+tab",true)?1:matchHotkey(e,hk.prevTab??"ctrl+shift+tab",true)?-1:0;
+    if(direction){e.preventDefault();e.stopImmediatePropagation();activateRelativeTab(direction);return;}
+  }
+  if(e.target instanceof Element&&e.target.matches("input,textarea,select")&&!e.target.classList.contains("xterm-helper-textarea"))return;
   const stopped=state.sessions.get(state.activeSession);
   if(stopped&&!stopped.connected&&e.target instanceof Node&&stopped.host.contains(e.target)&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey){
     const key=e.key.toLowerCase(),physical=e.code;
@@ -1766,7 +1939,6 @@ window.addEventListener("keydown",e=>{
     const invoke=key==="enter"?()=>requestCloseSession(state.activeSession):key==="r"||physical==="KeyR"?()=>restartSession(state.activeSession):key==="s"||physical==="KeyS"?()=>saveStoppedTerminal(state.activeSession):null;
     if(invoke){e.preventDefault();e.stopPropagation();invoke();return;}
   }
-  const hk=state.settings.hotkeys||{};
   if(e.target instanceof Element&&e.target.classList.contains("xterm-helper-textarea")&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey)return;
   if(matchHotkey(e,hk.search)){e.preventDefault();e.stopPropagation();void focusServers();}
   if(matchHotkey(e,hk.newConn)){e.preventDefault();e.stopPropagation();openServerEditor(null);}

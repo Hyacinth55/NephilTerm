@@ -83,7 +83,7 @@ dialog{background:var(--surface);color:var(--text);border:1px solid var(--border
 .about-body p{margin:0 0 10px}.about-body p:last-child{margin-bottom:0}#aboutRepository{color:var(--accent);text-decoration:underline;overflow-wrap:anywhere;cursor:default}#licenseText{max-height:58vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 var(--ui-font);margin:0;padding:10px;border:1px solid var(--hairline);border-radius:4px;background:var(--surface)}
 /* SFTP file comparison and multiple selection use the existing application theme. */
 .sftp-table tbody{user-select:none}
-#dlgSftpConflict,#dlgSftpLocal{width:min(760px,calc(100vw - 32px))}
+#dlgSftpConflict{width:min(760px,calc(100vw - 32px))}
 .transfer-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .transfer-compare section{min-width:0;border:1px solid var(--border);border-radius:5px;overflow:hidden;background:var(--input)}
 .transfer-compare h3{margin:0;padding:9px 12px;font-size:14px;font-weight:600;background:var(--chrome);border-bottom:1px solid var(--border)}
@@ -92,15 +92,14 @@ dialog{background:var(--surface);color:var(--text);border:1px solid var(--border
 .transfer-compare dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 10px;font-size:13px}
 .transfer-compare dt{color:var(--secondary)}.transfer-compare dd{margin:0;overflow-wrap:anywhere}
 dialog .conflict-all{margin:14px 0 0}
-.local-sftp-body{display:grid;gap:12px}
-#localSftpPath{flex:1;min-width:0}
-.local-sftp-scroll{max-height:min(45vh,380px);overflow:auto;border:1px solid var(--border);border-radius:4px}
-.local-sftp-scroll th{padding:7px}
-.local-sftp-scroll td:first-child{max-width:none}
-@media(max-width:540px){.transfer-compare{grid-template-columns:1fr}.local-sftp-body .row-flex{flex-wrap:wrap}}
+@media(max-width:540px){.transfer-compare{grid-template-columns:1fr}}
+/* Preserve the active session while a new tab order is chosen. */
+.tab.tab-dragging{opacity:.55}.tab.drop-before{box-shadow:inset 3px 0 var(--accent)}.tab.drop-after{box-shadow:inset -3px 0 var(--accent)}
 
 /* Session and application closing: the same title, target card and footer. */
 .dlg-close-confirm{width:min(440px,calc(100vw - 32px))}
 .close-confirm-target{margin:0;padding:10px 12px;border:1px solid var(--hairline);border-radius:5px;background:var(--input);font-size:15px;font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap}
 .close-confirm-hint{margin:12px 0 0;color:var(--secondary);line-height:1.55}
 .dlg-close-confirm .dlg-actions .btn{min-width:102px}
+
+.sftp-follow{flex:0 0 auto;display:grid;gap:4px;padding:6px 2px 2px;border-top:1px solid var(--hairline);font-size:12px;color:var(--text)}.sftp-follow label{display:flex;align-items:center;gap:6px}.sftp-follow input{margin:0;accent-color:var(--accent)}.sftp-follow-status{color:var(--secondary);font-size:11px;padding-left:19px}

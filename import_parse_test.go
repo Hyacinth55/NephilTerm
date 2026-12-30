@@ -367,7 +367,7 @@ func TestGlobalKeepAliveSettingsMigration(t *testing.T) {
 func TestFontAndShortcutMigration(t *testing.T) {
 	st := testStore(t)
 	s := st.GetSnapshot().Settings
-	if s.FontFamily != defaultFontFamily || len(s.Hotkeys) != 4 {
+	if s.FontFamily != defaultFontFamily || len(s.Hotkeys) != 6 {
 		t.Fatalf("defaults: %+v", s)
 	}
 	for _, tc := range []struct{ font, want string }{
@@ -382,20 +382,22 @@ func TestFontAndShortcutMigration(t *testing.T) {
 				t.Fatal(err)
 			}
 			s := st.GetSnapshot().Settings
-			if s.FontFamily != tc.want || len(s.Hotkeys) != 4 || s.Hotkeys["search"] != "ctrl+alt+f" || s.Hotkeys["newConn"] != "" {
+			if s.FontFamily != tc.want || len(s.Hotkeys) != 6 || s.Hotkeys["search"] != "ctrl+alt+f" || s.Hotkeys["newConn"] != "" || s.Hotkeys["nextTab"] != "ctrl+tab" || s.Hotkeys["prevTab"] != "ctrl+shift+tab" {
 				t.Fatalf("migration: %+v", s)
 			}
 			if _, ok := s.Hotkeys["focusPanel"]; ok {
 				t.Fatal("obsolete shortcut remains")
 			}
 			s.Hotkeys["focusPanel"] = "ctrl+shift+b"
+			s.Hotkeys["nextTab"] = "alt+arrowright"
+			s.Hotkeys["prevTab"] = ""
 			if err := st.UpdateSettings(s); err != nil {
 				t.Fatal(err)
 			}
 			if err := st.load(); err != nil {
 				t.Fatal(err)
 			}
-			if s = st.GetSnapshot().Settings; s.FontFamily != tc.want || len(s.Hotkeys) != 4 || s.Hotkeys["search"] != "ctrl+alt+f" || s.Hotkeys["newConn"] != "" {
+			if s = st.GetSnapshot().Settings; s.FontFamily != tc.want || len(s.Hotkeys) != 6 || s.Hotkeys["search"] != "ctrl+alt+f" || s.Hotkeys["newConn"] != "" || s.Hotkeys["nextTab"] != "alt+arrowright" || s.Hotkeys["prevTab"] != "" {
 				t.Fatalf("save: %+v", s)
 			}
 			raw, err := os.ReadFile(st.dataPath)

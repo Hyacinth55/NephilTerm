@@ -392,6 +392,10 @@ func (a *App) SftpList(sessionID, path string) (SFTPDirectory, error) {
 	return SftpListDirectory(a.ssh, sessionID, path)
 }
 
+func (a *App) TerminalWorkingDir(sessionID string) (string, error) {
+	return a.ssh.TerminalWorkingDir(sessionID)
+}
+
 func (a *App) SftpDownload(sessionID, remotePath, localPath string) error {
 	return SftpDownload(a.ssh, sessionID, remotePath, localPath)
 }
@@ -410,16 +414,6 @@ func (a *App) SftpDownloadFolder(sessionID, remoteFolder, localParent, transferI
 }
 func (a *App) SftpUploadFolder(sessionID, localFolder, remoteParent, transferID string, overwrite bool) (FolderTransferResult, error) {
 	return SftpUploadFolder(a.ssh, sessionID, localFolder, remoteParent, overwrite, a.folderProgress(sessionID, transferID))
-}
-func (a *App) SftpLocalList(directory string) (SFTPDirectory, error) {
-	if directory == "" {
-		var err error
-		directory, err = os.UserHomeDir()
-		if err != nil {
-			return SFTPDirectory{}, err
-		}
-	}
-	return localSftpList(directory)
 }
 func (a *App) SftpPreviewTransfer(sessionID, direction string, sources []string, destination string, saveAs bool) (TransferPreview, error) {
 	return SftpPreviewTransfer(a.ssh, sessionID, direction, sources, destination, saveAs)

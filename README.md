@@ -9,7 +9,7 @@ NephilTerm — компактный SSH-клиент для Windows x64. Тер�
 ### Возможности
 
 - SSH: вход по паролю и ключу (OpenSSH, PuTTY PPK v2/v3), KeepAlive и переподключение.
-- Вкладки, группы сохранённых серверов и поиск.
+- Вкладки с перетаскиванием, переключение Ctrl+Tab / Ctrl+Shift+Tab, группы сохранённых серверов и поиск.
 - SFTP: загрузка и скачивание файлов и каталогов, навигация, сортировка, переименование, удаление и изменение прав доступа. При замене файлов на сервере сохраняются права Unix, владелец и группа; если это невозможно, файл не заменяется.
 - Локальные PowerShell и CMD.
 - Настраиваемые цвета и шрифты терминала, горячие клавиши, копирование и вставка.
@@ -21,6 +21,10 @@ NephilTerm — компактный SSH-клиент для Windows x64. Тер�
 1. Распакуйте архив и запустите `NephilTerm.exe`. Установка не обязательна.
 2. Добавьте сервер в боковой панели или импортируйте список подключений.
 3. Откройте подключение двойным щелчком по серверу. Для работы с файлами выберите вкладку SFTP.
+
+Файлы и каталоги для загрузки выбираются отдельно в стандартных окнах Windows (можно выбрать несколько объектов). Галочка «Следовать за терминалом» в SFTP по умолчанию выключена. При включении SFTP следует за рабочим каталогом основной SSH-оболочки на Linux/OpenSSH либо за каталогом, который оболочка сообщает через OSC 7 для того же хоста. Если каталог недоступен, текущая папка SFTP сохраняется. Вложенные SSH-соединения и оболочки могут не поддерживать слежение.
+
+Правая кнопка мыши вставляет текст из буфера обмена как в терминале, так и в редактируемых полях программы.
 
 **Требования:** Windows x64, Microsoft Edge WebView2 Runtime. Для локальных оболочек требуется Windows 10 версии 1809 или новее.
 
@@ -69,7 +73,7 @@ NephilTerm is a compact SSH client for Windows x64. It combines a terminal, an S
 ### Features
 
 - SSH: password and key authentication (OpenSSH, PuTTY PPK v2/v3), keepalives, and reconnection.
-- Tabs, saved server groups, and search.
+- Reorderable tabs, Ctrl+Tab / Ctrl+Shift+Tab navigation, saved server groups, and search.
 - SFTP: upload and download files and folders, browse and sort, rename, delete, and change permissions. Replacing files on the server preserves their Unix permissions, owner, and group; if that is not possible, the original file is not replaced.
 - Local PowerShell and CMD shells.
 - Customizable terminal colors and fonts, keyboard shortcuts, copy, and paste.
@@ -81,6 +85,10 @@ NephilTerm is a compact SSH client for Windows x64. It combines a terminal, an S
 1. Extract the archive and run `NephilTerm.exe`. Installation is optional.
 2. Add a server in the sidebar or import a list of connections.
 3. Double-click a server to connect. Open the SFTP tab to manage files.
+
+Choose files and folders to upload separately in standard Windows dialogs; both support multiple selections. The SFTP “Follow terminal” checkbox is off by default. When enabled, SFTP follows the working directory of the primary SSH shell on Linux/OpenSSH, or a directory reported by the shell via OSC 7 for the same host. If the directory is unavailable, the current SFTP folder is retained. Nested SSH sessions and shells may not support following.
+
+Right-click pastes clipboard text in both the terminal and editable text fields.
 
 **Requirements:** Windows x64 and Microsoft Edge WebView2 Runtime. Local shells require Windows 10 version 1809 or later.
 

@@ -78,6 +78,8 @@ func defaultHotkeys() map[string]string {
 		"newConn":   "ctrl+shift+n",
 		"reconnect": "ctrl+shift+r",
 		"closeTab":  "ctrl+shift+w",
+		"nextTab":   "ctrl+tab",
+		"prevTab":   "ctrl+shift+tab",
 	}
 }
 
@@ -102,7 +104,7 @@ func defaultSettings() Settings {
 }
 
 func (s *Settings) mergeHotkeys() {
-	// Keep the four supported commands, including deliberately empty or custom
+	// Keep the supported commands, including deliberately empty or custom
 	// shortcuts. Drop the obsolete duplicate and any unknown legacy keys.
 	keys := defaultHotkeys()
 	for k := range keys {

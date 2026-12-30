@@ -2,10 +2,13 @@ package main
 
 import (
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log"
+	"os"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -57,6 +60,54 @@ func instanceMessage(message string, flags uint32) {
 		winapi.MB_OK|winapi.MB_SETFOREGROUND|flags)
 }
 
+// Match the native caption to the saved UI theme before the window is shown.
+// This read does not create or modify the connection store; App.startup still
+// handles loading and reporting any errors from that store.
+func initialWindowTheme(configDir string) windows.Theme {
+	theme := defaultSettings().Theme
+	if configDir != "" {
+		data, err := os.ReadFile(filepath.Join(configDir, appDirName, "connections.json"))
+		if err == nil {
+			var saved struct {
+				Settings struct {
+					Theme string `json:"theme"`
+				} `json:"settings"`
+			}
+			if json.Unmarshal(data, &saved) == nil && saved.Settings.Theme != "" {
+				theme = saved.Settings.Theme
+			}
+		}
+	}
+	if theme == "light" {
+		return windows.Light
+	}
+	return windows.Dark
+}
+
+func nativeWindowOptions(theme windows.Theme) *windows.Options {
+	// Use the same chrome, text, secondary text and border colours as app.css.
+	// Wails applies these on supported Windows versions; older systems retain
+	// the native light/dark caption and high contrast remains system-controlled.
+	return &windows.Options{
+		WebviewIsTransparent: false,
+		Theme:                theme,
+		CustomTheme: &windows.ThemeSettings{
+			DarkModeTitleBar:           windows.RGB(0x29, 0x2f, 0x39),
+			DarkModeTitleBarInactive:   windows.RGB(0x29, 0x2f, 0x39),
+			DarkModeTitleText:          windows.RGB(0xf1, 0xf4, 0xf8),
+			DarkModeTitleTextInactive:  windows.RGB(0xc2, 0xcb, 0xd8),
+			DarkModeBorder:             windows.RGB(0x75, 0x83, 0x97),
+			DarkModeBorderInactive:     windows.RGB(0x42, 0x4b, 0x59),
+			LightModeTitleBar:          windows.RGB(0xe9, 0xee, 0xf5),
+			LightModeTitleBarInactive:  windows.RGB(0xe9, 0xee, 0xf5),
+			LightModeTitleText:         windows.RGB(0x17, 0x26, 0x3a),
+			LightModeTitleTextInactive: windows.RGB(0x37, 0x4b, 0x64),
+			LightModeBorder:            windows.RGB(0x6d, 0x7f, 0x94),
+			LightModeBorderInactive:    windows.RGB(0xcb, 0xd5, 0xe1),
+		},
+	}
+}
+
 func main() {
 	// Wails' own single-instance helper may allow a second instance when
 	// the first has not created its event window yet. Fail closed here,
@@ -81,26 +132,30 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	configDir, _ := os.UserConfigDir()
+	windowTheme := initialWindowTheme(configDir)
+	background := &options.RGBA{R: 0x20, G: 0x25, B: 0x2d, A: 255}
+	if windowTheme == windows.Light {
+		background = &options.RGBA{R: 0xe6, G: 0xec, B: 0xf3, A: 255}
+	}
 	err = wails.Run(&options.App{
-		Title:     "NephilTerm",
-		Width:     1280,
-		Height:    800,
-		MinWidth:  900,
-		MinHeight: 600,
+		Title:            "NephilTerm",
+		Width:            1280,
+		Height:           800,
+		MinWidth:         900,
+		MinHeight:        600,
+		WindowStartState: options.Maximised,
 		AssetServer: &assetserver.Options{
 			Assets: ui,
 		},
-		BackgroundColour: &options.RGBA{R: 24, G: 24, B: 24, A: 1},
+		BackgroundColour: background,
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
 		OnBeforeClose:    app.beforeClose,
 		Bind: []interface{}{
 			app,
 		},
-		Windows: &windows.Options{
-			WebviewIsTransparent: false,
-			Theme:                windows.Dark,
-		},
+		Windows: nativeWindowOptions(windowTheme),
 	})
 	if err != nil {
 		log.Fatal(err)

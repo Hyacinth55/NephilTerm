@@ -25,6 +25,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"golang.org/x/crypto/argon2"
@@ -36,6 +37,7 @@ const (
 	sshHandshakeTimeout = 60 * time.Second
 	sshShellTimeout     = 20 * time.Second
 	sshQuestionTimeout  = 2 * time.Minute
+	sshCwdTimeout       = 4 * time.Second
 )
 
 type sshSession struct {
@@ -49,8 +51,9 @@ type sshSession struct {
 	keepCancel           context.CancelFunc
 	log                  *SessionLogger
 
-	mu     sync.Mutex
-	closed bool
+	mu       sync.Mutex
+	closed   bool
+	cwdQuery bool
 }
 type secretProvider interface {
 	Get(string) (string, error)
@@ -322,6 +325,135 @@ func (m *SSHManager) Client(id string) (*ssh.Client, error) {
 	}
 	return s.client, nil
 }
+
+// One interactive PTY per SSH connection is opened by startShell. On Linux
+// OpenSSH, commands executed without a PTY on a separate channel share the
+// per-connection sshd parent. Identify that parent's unique PTY session leader
+// (not a foreground child command), and read its actual cwd. Never send a
+// command into the user's live terminal or choose another connection's process.
+// The explicit marker and NUL terminator also preserve spaces and newlines in
+// path names and allow harmless shell-startup output before the result.
+const terminalCwdMarker = "NEPHILTERM_CWD\x00"
+const terminalCwdCommand = `exec /bin/sh -c '
+read_stat() {
+  stat=$(cat "$1" 2>/dev/null) || return 1
+  rest=${stat##*) }
+  set -- $rest
+  [ "$#" -ge 5 ] || return 1
+  ppid=$2; sid=$4; tty=$5
+}
+read_stat /proc/$$/stat || exit 1
+parent=$ppid
+[ "$tty" = 0 ] || exit 1
+IFS= read -r daemon < /proc/$parent/comm || exit 1
+case $daemon in sshd|sshd-session) ;; *) exit 1 ;; esac
+children=$(cat /proc/$parent/task/$parent/children 2>/dev/null) ||
+  children=$(ps -o pid= --ppid "$parent" 2>/dev/null) || exit 1
+candidate=
+for pid in $children; do
+  case $pid in *[!0-9]*|"") continue ;; esac
+  read_stat /proc/$pid/stat || continue
+  if [ "$ppid" = "$parent" ] && [ "$sid" = "$pid" ] && [ "$tty" != 0 ]; then
+    [ -z "$candidate" ] || exit 1
+    candidate=$pid
+  fi
+done
+[ -n "$candidate" ] || exit 1
+printf "NEPHILTERM_CWD\000"
+readlink -z /proc/$candidate/cwd || exit 1
+read_stat /proc/$candidate/stat || exit 1
+[ "$ppid" = "$parent" ] && [ "$sid" = "$candidate" ] && [ "$tty" != 0 ]
+'`
+
+// Cap output from this background command independently of terminal output.
+type cwdOutput struct{ buf bytes.Buffer }
+
+func (w *cwdOutput) Write(p []byte) (int, error) {
+	if w.buf.Len()+len(p) > 65536 {
+		return 0, fmt.Errorf("working directory response too large")
+	}
+	return w.buf.Write(p)
+}
+
+func parseTerminalWorkingDir(output []byte) (string, error) {
+	i := bytes.LastIndex(output, []byte(terminalCwdMarker))
+	if i < 0 {
+		return "", fmt.Errorf("terminal directory unavailable")
+	}
+	raw := output[i+len(terminalCwdMarker):]
+	if len(raw) < 2 || raw[len(raw)-1] != 0 || raw[0] != '/' || bytes.IndexByte(raw[:len(raw)-1], 0) >= 0 || !utf8.Valid(raw[:len(raw)-1]) {
+		return "", fmt.Errorf("invalid terminal directory")
+	}
+	return string(raw[:len(raw)-1]), nil
+}
+
+func terminalWorkingDir(ctx context.Context, client *ssh.Client) (string, error) {
+	command, err := client.NewSession()
+	if err != nil {
+		return "", err
+	}
+	defer command.Close()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-ctx.Done():
+			_ = command.Close() // Close this exec channel, never the SSH connection.
+		case <-done:
+		}
+	}()
+	var output cwdOutput
+	command.Stdout = &output
+	command.Stderr = io.Discard
+	if err := command.Run(terminalCwdCommand); err != nil {
+		return "", err
+	}
+	return parseTerminalWorkingDir(output.buf.Bytes())
+}
+
+// Bound repeated requests per connection even if a channel-open request stalls.
+func (m *SSHManager) TerminalWorkingDir(id string) (string, error) {
+	s, err := m.get(id)
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	if s.closed || s.cwdQuery {
+		s.mu.Unlock()
+		return "", fmt.Errorf("terminal directory unavailable")
+	}
+	s.cwdQuery = true
+	s.mu.Unlock()
+
+	type result struct {
+		path string
+		err  error
+	}
+	results := make(chan result, 1)
+	ctx, cancel := context.WithTimeout(context.Background(), sshCwdTimeout)
+	defer cancel()
+	go func() {
+		path, err := terminalWorkingDir(ctx, s.client)
+		s.mu.Lock()
+		s.cwdQuery = false
+		closed := s.closed
+		s.mu.Unlock()
+		if closed {
+			err = fmt.Errorf("session disconnected")
+		}
+		results <- result{path, err}
+	}()
+	select {
+	case r := <-results:
+		return r.path, r.err
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
 func (s *sshSession) disconnect() {
 	s.mu.Lock()
 	if s.closed {

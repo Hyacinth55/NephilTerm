@@ -966,31 +966,6 @@ func checkApprovedLocal(root *os.Root, rel string, approved fs.FileInfo) error {
 	}
 	return nil
 }
-func localSftpList(dir string) (SFTPDirectory, error) {
-	dir, err := filepath.Abs(dir)
-	if err != nil {
-		return SFTPDirectory{}, err
-	}
-	items, err := os.ReadDir(dir)
-	if err != nil {
-		return SFTPDirectory{}, err
-	}
-	out := SFTPDirectory{Path: dir, Items: []SFTPItem{}}
-	if parent := filepath.Dir(dir); parent != dir {
-		out.Parent = parent
-	}
-	for _, item := range items {
-		info, err := item.Info()
-		if err != nil {
-			return SFTPDirectory{}, err
-		}
-		if !usableFolderEntry(info) {
-			continue
-		}
-		out.Items = append(out.Items, SFTPItem{Name: info.Name(), Path: filepath.Join(dir, info.Name()), IsDir: info.IsDir(), Size: info.Size(), Mode: info.Mode().String(), Mtime: info.ModTime().Unix()})
-	}
-	return out, nil
-}
 func buildBatchPlan(cl *sftp.Client, direction string, sources []string, destination string, saveAs bool) (batchPlan, error) {
 	p := batchPlan{upload: direction == "upload", preview: TransferPreview{Conflicts: []TransferConflict{}}}
 	if (direction != "upload" && direction != "download") || len(sources) == 0 || saveAs && (p.upload || len(sources) != 1) {

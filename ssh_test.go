@@ -1903,3 +1903,30 @@ func exerciseBatchTransfers(t *testing.T, m *SSHManager, id, remoteRoot string) 
 	}
 	check(saveAs, payload)
 }
+
+func TestTerminalWorkingDirectoryResponse(t *testing.T) {
+	for _, path := range []string{"/", "/tmp/with spaces", "/tmp/фото\n"} {
+		raw := []byte("shell startup\n" + terminalCwdMarker + path + "\x00")
+		got, err := parseTerminalWorkingDir(raw)
+		if err != nil || got != path {
+			t.Fatalf("path %q: got %q, err=%v", path, got, err)
+		}
+	}
+	for _, raw := range []string{
+		"/tmp\x00", terminalCwdMarker + "\x00",
+		terminalCwdMarker + "relative\x00", terminalCwdMarker + "/tmp",
+		terminalCwdMarker + "/tmp\x00extra", terminalCwdMarker + "/x\x00/y\x00",
+		terminalCwdMarker + "/\xff\x00",
+	} {
+		if _, err := parseTerminalWorkingDir([]byte(raw)); err == nil {
+			t.Fatalf("accepted malformed working directory response %q", raw)
+		}
+	}
+	var output cwdOutput
+	if n, err := output.Write(make([]byte, 65536)); err != nil || n != 65536 {
+		t.Fatalf("initial output: n=%d err=%v", n, err)
+	}
+	if _, err := output.Write([]byte("x")); err == nil {
+		t.Fatal("terminal directory output limit not enforced")
+	}
+}
