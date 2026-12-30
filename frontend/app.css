@@ -2,6 +2,7 @@
 @font-face{font-family:"Nephil DejaVu Mono";src:url("fonts/DejaVuSansMono.woff") format("woff");font-weight:400;font-display:swap}
 @font-face{font-family:"Nephil DejaVu Mono";src:url("fonts/DejaVuSansMono-Bold.woff") format("woff");font-weight:700;font-display:swap}
 :root{
+  --default-contextmenu:hide;
   color-scheme:dark;--ui-font:"Segoe UI",system-ui,sans-serif;--bg:#20252d;--chrome:#292f39;--panel:#242a33;--surface:#303844;--input:#1c222b;--border:#758397;--hairline:#424b59;
   --text:#f1f4f8;--secondary:#c2cbd8;--accent:#51c6ff;--accent-text:#09253a;--selected:#204763;--hover:#354352;--error:#ff9895;--error-bg:#472c32;--green:#57dc99;--amber:#ffcb78;
   --work:#10141a;--work-text:#d7e1ed;--work-muted:#aab8ca;--shadow:0 12px 35px #0007;--panel-width:280px;
@@ -13,6 +14,10 @@ body.theme-light{
 }
 *{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden}body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:14px/1.45 var(--ui-font)}
 .hidden{display:none!important}button,input,select,textarea{font:inherit;color:inherit}button{cursor:default}button:disabled{opacity:.52;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}button:hover:not(:disabled){filter:none}input::placeholder{color:var(--secondary);opacity:1}button,select{user-select:none}
+/* Use WebView2's native editing menu only in ordinary text fields.
+   Terminal paste and the application's own menus still handle right-click. */
+input:is([type="text"],[type="search"],[type="password"],[type="number"]):not(:disabled),
+textarea:not(.xterm-helper-textarea):not(:disabled){--default-contextmenu:show}
 /* Single top-level menu. */
 #menubar{height:34px;flex:0 0 34px;display:flex;align-items:center;gap:4px;padding:0 9px;background:var(--chrome);border-bottom:1px solid var(--border);user-select:none;z-index:20}
 .menu{height:100%;display:flex;align-items:stretch;gap:1px}.menu-item{position:relative;display:flex}.menu-item>button,.menu-plain{padding:0 13px;border:0;background:transparent;color:var(--text);font-weight:400;white-space:nowrap}.menu-item>button:hover,.menu-item.open>button,.menu-plain:hover{background:var(--hover)}

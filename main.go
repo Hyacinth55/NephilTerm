@@ -139,12 +139,13 @@ func main() {
 		background = &options.RGBA{R: 0xe6, G: 0xec, B: 0xf3, A: 255}
 	}
 	err = wails.Run(&options.App{
-		Title:            "NephilTerm",
-		Width:            1280,
-		Height:           800,
-		MinWidth:         900,
-		MinHeight:        600,
-		WindowStartState: options.Maximised,
+		Title:                    "NephilTerm",
+		Width:                    1280,
+		Height:                   800,
+		MinWidth:                 900,
+		MinHeight:                600,
+		WindowStartState:         options.Maximised,
+		EnableDefaultContextMenu: true,
 		AssetServer: &assetserver.Options{
 			Assets: ui,
 		},

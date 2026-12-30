@@ -24,7 +24,7 @@ NephilTerm — компактный SSH-клиент для Windows x64. Тер�
 
 Файлы и каталоги для загрузки выбираются отдельно в стандартных окнах Windows (можно выбрать несколько объектов). Галочка «Следовать за терминалом» в SFTP по умолчанию выключена. При включении SFTP следует за рабочим каталогом основной SSH-оболочки на Linux/OpenSSH либо за каталогом, который оболочка сообщает через OSC 7 для того же хоста. Если каталог недоступен, текущая папка SFTP сохраняется. Вложенные SSH-соединения и оболочки могут не поддерживать слежение.
 
-Правая кнопка мыши вставляет текст из буфера обмена как в терминале, так и в редактируемых полях программы.
+Правая кнопка мыши вставляет текст из буфера обмена в терминал. В текстовых полях она открывает стандартное контекстное меню редактирования.
 
 **Требования:** Windows x64, Microsoft Edge WebView2 Runtime. Для локальных оболочек требуется Windows 10 версии 1809 или новее.
 
@@ -88,7 +88,7 @@ NephilTerm is a compact SSH client for Windows x64. It combines a terminal, an S
 
 Choose files and folders to upload separately in standard Windows dialogs; both support multiple selections. The SFTP “Follow terminal” checkbox is off by default. When enabled, SFTP follows the working directory of the primary SSH shell on Linux/OpenSSH, or a directory reported by the shell via OSC 7 for the same host. If the directory is unavailable, the current SFTP folder is retained. Nested SSH sessions and shells may not support following.
 
-Right-click pastes clipboard text in both the terminal and editable text fields.
+Right-click pastes clipboard text in the terminal. In text fields it opens the standard editing context menu.
 
 **Requirements:** Windows x64 and Microsoft Edge WebView2 Runtime. Local shells require Windows 10 version 1809 or later.
 

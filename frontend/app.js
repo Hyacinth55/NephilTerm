@@ -1900,32 +1900,26 @@ EventsOn("auth:questionClosed",q=>closeSSHQuestion(q.id));
 EventsOn("sftp:folderProgress",p=>{const job=state.folderTransfer;if(job?.id===p.transferId&&job.sid===p.sessionId){job.progress=p.progress;renderFolderTransfer();}});
 EventsOn("session:opened",()=>{});
 }
-// Form fields retain their standard keyboard behavior. Only explicit right-click
-// inserts clipboard text, with native caret/selection and input event handling.
-const editableField = 'input:not([readonly]):not(:disabled):is([type="text"],[type="search"],[type="password"],[type="number"]), textarea:not([readonly]):not(:disabled):not(.xterm-helper-textarea)';
-let fieldPasteRequest=0;
-// A right-click in an already focused field must not discard the current text
-// selection before the clipboard arrives. Unfocused fields keep normal click
-// positioning and are focused by the paste handler.
-document.addEventListener("mousedown",e=>{
-  if(e.button===2&&e.target===document.activeElement&&e.target.matches?.(editableField))e.preventDefault();
-},true);
-document.addEventListener("contextmenu",async e=>{
-  if(e.button!==2||!(e.target instanceof Element)||!e.target.matches(editableField))return;
-  const field=e.target;
-  e.preventDefault();e.stopImmediatePropagation();
-  field.focus();
-  const request=++fieldPasteRequest,original=field.value;
-  try{
-    if(clipboardWrite)await clipboardWrite;
-    const text=await ReadClipboardText();
-    if(request!==fieldPasteRequest||document.activeElement!==field||!field.isConnected||!field.matches(editableField)||field.value!==original||!text)return;
-    // Chromium's editing command inserts at the caret, preserves undo and fires
-    // the same input event as typing. It also handles numeric inputs correctly.
-    document.execCommand("insertText",false,text);
-  }catch(err){showError(t("clipboardFailure"),err);}
-},true);
 bindTabReordering();
+// Dialog buttons form a keyboard navigation cycle. Never intercept arrows in
+// input/select/textarea controls (caret, number steppers, radio choices, etc.).
+document.addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+  const direction=e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:
+    e.key==="ArrowRight"||e.key==="ArrowDown"?1:0;
+  if(!direction||!(e.target instanceof Element))return;
+  const dialog=e.target.closest("dialog[open]");
+  if(!dialog||!(e.target instanceof HTMLButtonElement||e.target===dialog))return;
+  const buttons=[...dialog.querySelectorAll("button:not(:disabled)")].filter(button=>
+    button.closest("dialog")===dialog&&!button.closest("[hidden],[inert]")&&
+    button.getClientRects().length&&getComputedStyle(button).visibility==="visible");
+  if(!buttons.length)return;
+  const index=buttons.indexOf(e.target);
+  const next=buttons[index<0?(direction>0?0:buttons.length-1):
+    (index+direction+buttons.length)%buttons.length];
+  e.preventDefault();e.stopPropagation();
+  next.focus();
+},true);
 window.addEventListener("keydown",e=>{
   if(!state.initialized||document.querySelector("dialog[open]"))return;
   const hk=state.settings.hotkeys||{};
