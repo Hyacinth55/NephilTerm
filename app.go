@@ -515,7 +515,7 @@ func (a *App) GetAppInfo() AppInfo {
 		dir = a.store.DataDir()
 	}
 	return AppInfo{
-		Version:             "1.3",
+		Version:             "1.4",
 		RepositoryURL:       projectRepositoryURL,
 		Copyright:           projectCopyright,
 		DataDir:             dir,
