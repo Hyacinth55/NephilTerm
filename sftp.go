@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -302,7 +303,23 @@ func SftpDelete(sshm *SSHManager, sessionID, remotePath string) error {
 		return err
 	}
 	if fi.IsDir() {
-		return cl.RemoveDirectory(remotePath)
+		// Never recursively delete a folder. Only classify a failed removal
+		// as nonempty if the server still confirms that it contains entries;
+		// permission or connection errors must keep their original meaning.
+		err := cl.RemoveDirectory(remotePath)
+		var status *sftp.StatusError
+		if errors.As(err, &status) {
+			const directoryNotEmpty = 18 // SSH_FX_DIR_NOT_EMPTY (SFTP v6)
+			if status.Code == directoryNotEmpty {
+				return fmt.Errorf("SFTP_DIRECTORY_NOT_EMPTY: %s", remotePath)
+			}
+			if status.FxCode() == sftp.ErrSSHFxFailure {
+				if entries, listErr := cl.ReadDir(remotePath); listErr == nil && len(entries) != 0 {
+					return fmt.Errorf("SFTP_DIRECTORY_NOT_EMPTY: %s", remotePath)
+				}
+			}
+		}
+		return err
 	}
 	return cl.Remove(remotePath)
 }

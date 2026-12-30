@@ -28,6 +28,7 @@ import {
   PickFolder,
   PickOpenFiles,
   PickOpenFolders,
+  ReadClipboardText,
   SftpDelete,
   SftpRename,
   SftpChmod,
@@ -86,7 +87,7 @@ const I18N = {
     hkSearch: "Поиск сервера", hkNewConn: "Новое подключение", hkReconnect: "Переподключить", hkCloseTab: "Закрыть вкладку", hkNextTab: "Следующая вкладка", hkPrevTab: "Предыдущая вкладка",
     ctxConnect: "Подключить", ctxEdit: "Изменить", ctxDelete: "Удалить", ctxRename: "Переименовать", ctxChmod: "Права", ctxDownload: "Скачать",
     colName: "Имя", colSize: "Размер", colDate: "Изменён", emptyServers: "Нет серверов — «Добавить».",
-    allFolders: "Все", confirmDelete: "Удалить?", confirmDeleteFile: "Удалить файл?", ready: "Готов",
+    allFolders: "Все", confirmDelete: "Удалить?", confirmDeleteFile: "Удалить файл?", confirmDeleteFolder: "Удалить папку?", confirmDeleteFiles: "Удалить выбранные файлы?", confirmDeleteFolders: "Удалить выбранные папки?", confirmDeleteMixed: "Удалить выбранные файлы и папки?", ready: "Готов",
     folderPrompt: "Имя папки", testOk: "Подключение OK", testFail: "Ошибка",
     confirmCloseSessionSetting:"Подтверждать закрытие сессий", confirmExitSetting:"Подтверждать выход из программы", confirmPasteSetting:"Подтверждать вставку в терминал", confirmPasteHint:"Предупреждать при переносе строки или вставке более 500 символов.", pasteWarning:"Вставить текст в терминал?", pasteCount:"Символов", pasteNewline:"Текст содержит Enter (перенос строки) и может выполнить команды на сервере.", clipboardFailure:"Не удалось получить или изменить буфер обмена", confirmCloseSession:"Закрыть сессию",closeSessionTitle:"Закрытие сессии",closeSessionHint:"Работа сессии будет завершена.",exitTitle:"Выход из программы",exitHint:"Все открытые сессии будут завершены.",
     termBackground:"Фон терминала", termForeground:"Цвет текста", schemeDefault:"Из цветовой схемы",
@@ -134,7 +135,7 @@ const I18N = {
     hkSearch: "Find server", hkNewConn: "New connection", hkReconnect: "Reconnect", hkCloseTab: "Close tab", hkNextTab: "Next tab", hkPrevTab: "Previous tab",
     ctxConnect: "Connect", ctxEdit: "Edit", ctxDelete: "Delete", ctxRename: "Rename", ctxChmod: "Permissions", ctxDownload: "Download",
     colName: "Name", colSize: "Size", colDate: "Modified", emptyServers: "No servers — click Add.",
-    allFolders: "All", confirmDelete: "Delete?", confirmDeleteFile: "Delete file?", ready: "Ready",
+    allFolders: "All", confirmDelete: "Delete?", confirmDeleteFile: "Delete file?", confirmDeleteFolder: "Delete folder?", confirmDeleteFiles: "Delete selected files?", confirmDeleteFolders: "Delete selected folders?", confirmDeleteMixed: "Delete selected files and folders?", ready: "Ready",
     folderPrompt: "Folder name", testOk: "Connection OK", testFail: "Failed",
     confirmCloseSessionSetting:"Confirm session closure", confirmExitSetting:"Confirm application exit", confirmPasteSetting:"Confirm terminal paste", confirmPasteHint:"Warn about newlines or pastes longer than 500 characters.", pasteWarning:"Paste text into the terminal?", pasteCount:"Characters", pasteNewline:"The text contains a newline and may execute commands on the server.", clipboardFailure:"Cannot access clipboard", confirmCloseSession:"Close session",closeSessionTitle:"Close session",closeSessionHint:"This session will be ended.",exitTitle:"Exit application",exitHint:"All open sessions will be ended.",
     termBackground:"Terminal background", termForeground:"Text color", schemeDefault:"From color scheme",
@@ -251,7 +252,8 @@ function errorText(e){
   return detail
     .replace("PRESERVE_PERMISSIONS:",ru?"Не удалось сохранить права, владельца или группу. Исходный файл не заменён:":"Could not preserve permissions or ownership. Original file was not replaced:")
     .replace("TRANSFER_CHANGED:",ru?"Файлы изменились после проверки. Начните передачу заново:":"Files changed after preview. Start the transfer again:")
-    .replace("DESTINATION_CHANGED:",ru?"Файл на сервере изменился во время передачи. Замена отменена:":"The remote file changed during transfer. Replacement cancelled:");
+    .replace("DESTINATION_CHANGED:",ru?"Файл на сервере изменился во время передачи. Замена отменена:":"The remote file changed during transfer. Replacement cancelled:")
+    .replace("SFTP_DIRECTORY_NOT_EMPTY:",ru?"Папка не пуста. Сначала удалите её содержимое:":"The folder is not empty. Delete its contents first:");
 }
 function showError(title,e,message=""){
   const detail=errorText(e);setStatus(title,detail,"err");
@@ -461,7 +463,7 @@ async function pasteFromClipboard(id){
   const sess=pasteTarget(id);if(!sess||document.querySelector("dialog[open]"))return;
   try{
     if(clipboardWrite)await clipboardWrite;
-    const text=await window.runtime.ClipboardGetText();
+    const text=await ReadClipboardText();
     if(pasteTarget(id)===sess)confirmTerminalPaste(id,text);
   }catch(e){showError(t("clipboardFailure"),e);}
 }
@@ -1442,7 +1444,9 @@ function showSftpCtx(x,y,c,selected){
 }
 function confirmSftpDelete(sid,items){
   const c=sftpContext();if(c?.id!==sid||!items.length)return;
-  confirmDlg(t("confirmDeleteFile")+" "+c.s.title+" — "+items.map(it=>it.path).join("\n"),async()=>{
+  const dirs=items.filter(it=>it.isDir).length;
+  const key=items.length===1?(dirs?"confirmDeleteFolder":"confirmDeleteFile"):(dirs===0?"confirmDeleteFiles":dirs===items.length?"confirmDeleteFolders":"confirmDeleteMixed");
+  confirmDlg(t(key)+" "+c.s.title+" — "+items.map(it=>it.path).join("\n"),async()=>{
     try{for(const it of items){requireSftp(sid);await SftpDelete(sid,it.path);}}
     finally{if(sftpContext()?.id===sid)await renderSftp();}
   });
@@ -1914,7 +1918,7 @@ document.addEventListener("contextmenu",async e=>{
   const request=++fieldPasteRequest,original=field.value;
   try{
     if(clipboardWrite)await clipboardWrite;
-    const text=await window.runtime.ClipboardGetText();
+    const text=await ReadClipboardText();
     if(request!==fieldPasteRequest||document.activeElement!==field||!field.isConnected||!field.matches(editableField)||field.value!==original||!text)return;
     // Chromium's editing command inserts at the caret, preserves undo and fires
     // the same input event as typing. It also handles numeric inputs correctly.

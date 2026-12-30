@@ -41,6 +41,7 @@ export const SftpChmod = call("SftpChmod");
 export const PickOpenFile = call("PickOpenFile");
 export const PickOpenFiles = call("PickOpenFiles");
 export const PickOpenFolders = call("PickOpenFolders");
+export const ReadClipboardText = call("ReadClipboardText");
 export const PickSaveFile = call("PickSaveFile");
 export const SaveTerminalOutput = call("SaveTerminalOutput");
 export const PrivateKeyNeedsPassphrase = call("PrivateKeyNeedsPassphrase");

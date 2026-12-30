@@ -460,6 +460,34 @@ func TestSessionConnectOutputReconnectSFTP(t *testing.T) {
 		t.Fatal("remote deletion did not work")
 	}
 
+	// Nonempty folders report a clear error without touching their contents.
+	folderPath := filepath.Join(root, "delete-folder")
+	if e := os.Mkdir(folderPath, 0700); e != nil {
+		t.Fatal(e)
+	}
+	child := filepath.Join(folderPath, ".hidden")
+	if e := os.WriteFile(child, []byte("keep me"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := SftpDelete(m, id, "delete-folder"); e == nil || !strings.Contains(e.Error(), "SFTP_DIRECTORY_NOT_EMPTY:") {
+		t.Fatalf("nonempty directory error: %v", e)
+	}
+	if b, e := os.ReadFile(child); e != nil || string(b) != "keep me" {
+		t.Fatalf("nonempty directory contents modified: %s %v", b, e)
+	}
+	if e := SftpDelete(m, id, "delete-folder/.hidden"); e != nil {
+		t.Fatal(e)
+	}
+	if e := SftpDelete(m, id, "delete-folder"); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := os.Stat(folderPath); !os.IsNotExist(e) {
+		t.Fatalf("empty folder deletion did not work: %v", e)
+	}
+	if e := SftpDelete(m, id, "delete-folder"); e == nil || strings.Contains(e.Error(), "SFTP_DIRECTORY_NOT_EMPTY:") {
+		t.Fatalf("missing directory misclassified: %v", e)
+	}
+
 	exerciseFolderTransfers(t, m, id, root)
 	exerciseBatchTransfers(t, m, id, root)
 

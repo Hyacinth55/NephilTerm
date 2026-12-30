@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	winapi "golang.org/x/sys/windows"
@@ -99,5 +100,64 @@ func TestNativeWindowThemePalette(t *testing.T) {
 			got.CustomTheme.LightModeTitleBar != windows.RGB(0xe9, 0xee, 0xf5) {
 			t.Fatal("caption colours do not match application chrome")
 		}
+	}
+}
+
+func TestClipboardUnicodeDecode(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		units []uint16
+		want  string
+		bad   bool
+	}{
+		{"empty", []uint16{0}, "", false},
+		{"unicode", []uint16{'П', 'р', 'и', 'в', 'е', 'т', ' ', '中', 0xd83d, 0xde00, 0}, "Привет 中😀", false},
+		{"trailing padding", []uint16{'a', '\r', '\n', 'b', 0, 'x', 'y'}, "a\r\nb", false},
+		{"unterminated", []uint16{'a', 'b'}, "", true},
+		{"empty allocation", nil, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := decodeClipboardUnicode(tc.units)
+			if got != tc.want || (err != nil) != tc.bad {
+				t.Fatalf("decodeClipboardUnicode = %q, %v; want %q, error=%v", got, err, tc.want, tc.bad)
+			}
+		})
+	}
+}
+
+// Exercise the actual Windows GlobalSize/GlobalLock/GlobalUnlock sequence on
+// private test memory, without opening or changing the user's clipboard.
+func TestClipboardGlobalMemoryRead(t *testing.T) {
+	input := "Привет\r\nWindows 😀"
+	units, err := winapi.UTF16FromString(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alloc := clipboardKernel32.NewProc("GlobalAlloc")
+	free := clipboardKernel32.NewProc("GlobalFree")
+	handle, _, allocErr := alloc.Call(0x0002, uintptr(len(units)*2)) // GMEM_MOVEABLE
+	if handle == 0 {
+		t.Fatalf("GlobalAlloc: %v", allocErr)
+	}
+	defer free.Call(handle)
+	address, _, lockErr := clipboardGlobalLock.Call(handle)
+	if address == 0 {
+		t.Fatalf("GlobalLock: %v", lockErr)
+	}
+	copy(unsafe.Slice((*uint16)(unsafe.Pointer(address)), len(units)), units)
+	if err := unlockClipboardMemory(handle); err != nil {
+		t.Fatalf("unlocking private allocation: %v", err)
+	}
+
+	for i := 0; i < 2; i++ {
+		got, err := readGlobalClipboardText(handle)
+		if err != nil || got != input {
+			t.Fatalf("readGlobalClipboardText = %q, %v; want %q", got, err, input)
+		}
+	}
+	// The reader must balance the lock count. An extra unlock really is an
+	// error, unlike the zero return on a successful final unlock.
+	if err := unlockClipboardMemory(handle); err == nil || !errors.Is(err, winapi.ERROR_NOT_LOCKED) {
+		t.Fatalf("expected unlocked test memory, got %v", err)
 	}
 }
