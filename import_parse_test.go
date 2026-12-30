@@ -445,6 +445,30 @@ func TestTabShortcutCollisionMigration(t *testing.T) {
 	}
 }
 
+func TestHotkeyLayoutSignature(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"Ctrl+Shift+А", "ctrl+shift+f"},
+		{"Shift+Ctrl+Т", "ctrl+shift+n"},
+		{"Ctrl+Shift+К", "ctrl+shift+r"},
+		{"Ctrl+Shift+Ц", "ctrl+shift+w"},
+		{"Ctrl+Shift+М", "ctrl+shift+v"},
+		{"Ctrl+Shift+Х", "ctrl+shift+{"},
+		{"Ctrl+Э", "ctrl+'"},
+		{"Ctrl+Tab", "ctrl+tab"},
+	} {
+		if hotkeySignature(pair[0]) != hotkeySignature(pair[1]) {
+			t.Errorf("different signatures for %q and %q", pair[0], pair[1])
+		}
+	}
+	s := defaultSettings()
+	s.Hotkeys["nextTab"] = "Ctrl+Shift+А"
+	s.Hotkeys["prevTab"] = "Ctrl+Shift+М"
+	s.mergeHotkeys()
+	if s.Hotkeys["nextTab"] != "" || s.Hotkeys["prevTab"] != "" || s.Hotkeys["search"] != "ctrl+shift+f" {
+		t.Fatalf("layout alias conflicts not prevented: %+v", s.Hotkeys)
+	}
+}
+
 func TestPasteConfirmationMigration(t *testing.T) {
 	st := testStore(t)
 	if !st.GetSnapshot().Settings.ConfirmPaste {

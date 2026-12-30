@@ -103,6 +103,25 @@ func defaultSettings() Settings {
 	}
 }
 
+// Keep English and Russian spellings of a physical shortcut equivalent.
+func hotkeyKey(key string) string {
+	const russian = "ёйцукенгшщзхъфывапролджэячсмитьбю"
+	const latin = "`qwertyuiop[]asdfghjkl;'zxcvbnm,."
+	for i, r := range []rune(russian) {
+		if key == string(r) {
+			return string(latin[i])
+		}
+	}
+	const shifted = "~{}:\"<>"
+	const unshifted = "`[];',."
+	if len(key) == 1 {
+		if i := strings.Index(shifted, key); i >= 0 {
+			return string(unshifted[i])
+		}
+	}
+	return key
+}
+
 // Compare shortcuts using the same final key and modifier order as the UI.
 // Existing custom commands take precedence over newly introduced tab keys.
 func hotkeySignature(combo string) string {
@@ -116,7 +135,7 @@ func hotkeySignature(combo string) string {
 	if len(clean) == 0 {
 		return ""
 	}
-	key := clean[len(clean)-1]
+	key := hotkeyKey(clean[len(clean)-1])
 	mods := clean[:len(clean)-1]
 	signature := ""
 	for _, modifier := range []string{"ctrl", "shift", "alt", "meta"} {

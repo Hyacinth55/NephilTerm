@@ -1460,6 +1460,17 @@ func exerciseFolderTransfers(t *testing.T, m *SSHManager, sid, remoteRoot string
 	if len(progress) < 2 || progress[0].Phase != "scan" || progress[len(progress)-1].Phase != "done" || progress[len(progress)-1].Bytes != int64(len(payload)) {
 		t.Fatalf("progress: %+v", progress)
 	}
+	// Keep fixture filesystem paths and SFTP protocol paths separate. The
+	// server's RealPath result is slash-absolute on every OS (including /C:/...
+	// on Windows), while filepath.ToSlash on a Windows path omits that prefix.
+	remoteBase, err := SftpListDirectory(m, sid, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !path.IsAbs(remoteBase.Path) {
+		t.Fatalf("SFTP server returned a non-absolute path: %q", remoteBase.Path)
+	}
+	remoteAlbum := path.Join(remoteBase.Path, "album")
 	remoteFolder := filepath.Join(remoteRoot, "album")
 	if got, err := os.ReadFile(filepath.Join(remoteFolder, "nested", "файл.txt")); err != nil || !bytes.Equal(got, payload) {
 		t.Fatalf("uploaded data: %v", err)
@@ -1515,7 +1526,7 @@ func exerciseFolderTransfers(t *testing.T, m *SSHManager, sid, remoteRoot string
 	remoteLink := os.Symlink(outside, filepath.Join(remoteFolder, "remote-link")) == nil
 	dest := t.TempDir()
 	progress = nil
-	r, err = SftpDownloadFolder(m, sid, filepath.ToSlash(remoteFolder), dest, false, func(p FolderTransferProgress) { progress = append(progress, p) })
+	r, err = SftpDownloadFolder(m, sid, remoteAlbum, dest, false, func(p FolderTransferProgress) { progress = append(progress, p) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1538,13 +1549,13 @@ func exerciseFolderTransfers(t *testing.T, m *SSHManager, sid, remoteRoot string
 	if err := os.WriteFile(filepath.Join(remoteFolder, "nested", "файл.txt"), []byte("replacement"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := SftpDownloadFolder(m, sid, filepath.ToSlash(remoteFolder), dest, false, nil); err == nil || !strings.Contains(err.Error(), "FOLDER_EXISTS") {
+	if _, err := SftpDownloadFolder(m, sid, remoteAlbum, dest, false, nil); err == nil || !strings.Contains(err.Error(), "FOLDER_EXISTS") {
 		t.Fatalf("download overwrite not blocked: %v", err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(downloaded, "nested", "файл.txt")); string(got) != "new" {
 		t.Fatal("download changed before confirmation")
 	}
-	if _, err := SftpDownloadFolder(m, sid, filepath.ToSlash(remoteFolder), dest, true, nil); err != nil {
+	if _, err := SftpDownloadFolder(m, sid, remoteAlbum, dest, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(downloaded, "nested", "файл.txt")); string(got) != "replacement" {
@@ -1561,7 +1572,7 @@ func exerciseFolderTransfers(t *testing.T, m *SSHManager, sid, remoteRoot string
 		if err := os.WriteFile(filepath.Join(bad, "bad:name"), []byte("bad"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := SftpDownloadFolder(m, sid, filepath.ToSlash(bad), dest, false, nil); err == nil || !strings.Contains(err.Error(), "WINDOWS_NAME") {
+		if _, err := SftpDownloadFolder(m, sid, path.Join(remoteBase.Path, "bad"), dest, false, nil); err == nil || !strings.Contains(err.Error(), "WINDOWS_NAME") {
 			t.Fatalf("illegal name accepted: %v", err)
 		}
 		if _, err := os.Stat(filepath.Join(dest, "bad")); !os.IsNotExist(err) {
@@ -1576,7 +1587,7 @@ func exerciseFolderTransfers(t *testing.T, m *SSHManager, sid, remoteRoot string
 				t.Fatal(err)
 			}
 		}
-		if _, err := SftpDownloadFolder(m, sid, filepath.ToSlash(caseDir), dest, false, nil); err == nil || !strings.Contains(err.Error(), "WINDOWS_NAME_COLLISION") {
+		if _, err := SftpDownloadFolder(m, sid, path.Join(remoteBase.Path, "case-collision"), dest, false, nil); err == nil || !strings.Contains(err.Error(), "WINDOWS_NAME_COLLISION") {
 			t.Fatalf("case collision accepted: %v", err)
 		}
 	}
@@ -1589,7 +1600,7 @@ func exerciseFolderTransfers(t *testing.T, m *SSHManager, sid, remoteRoot string
 		if err := os.Symlink(externalDir, filepath.Join(conflict, "album", "nested")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := SftpDownloadFolder(m, sid, filepath.ToSlash(remoteFolder), conflict, true, nil); err == nil || !strings.Contains(err.Error(), "DESTINATION_CONFLICT") {
+		if _, err := SftpDownloadFolder(m, sid, remoteAlbum, conflict, true, nil); err == nil || !strings.Contains(err.Error(), "DESTINATION_CONFLICT") {
 			t.Fatalf("symlink destination accepted: %v", err)
 		}
 		if entries, _ := os.ReadDir(externalDir); len(entries) != 0 {

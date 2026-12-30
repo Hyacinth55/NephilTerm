@@ -835,7 +835,7 @@ function makeAttempt(profile){
 }
 
 function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
 function filterProfiles(q) {
@@ -1697,8 +1697,20 @@ async function sftpChmod(sid,it){
 
 const legacyHotkeys=["search","newConn","reconnect","closeTab"];
 const clipboardHotkeys=["ctrl+c","ctrl+v","ctrl+shift+c","ctrl+shift+v"];
+// Canonicalize letters entered in either English or Russian to the same
+// physical key. Tab, arrows, function keys and other shortcuts keep their names.
+const russianHotkeyKeys="ёйцукенгшщзхъфывапролджэячсмитьбю";
+const latinHotkeyKeys="`qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+const hotkeyPunctuationCodes={"`":"Backquote","[":"BracketLeft","]":"BracketRight",";":"Semicolon","'":"Quote",",":"Comma",".":"Period"};
+const shiftedHotkeyKeys={"~":"`","{":"[","}":"]",":":";",'"':"'","<":",",">":"."};
+function hotkeyKey(key){
+  if(!key)return "";
+  if(key.length!==1)return key;
+  const index=russianHotkeyKeys.indexOf(key);
+  return index>=0?latinHotkeyKeys[index]:(shiftedHotkeyKeys[key]||key);
+}
 function hotkeySignature(combo){
-  const parts=(combo||"").toLowerCase().split("+").map(s=>s.trim()).filter(Boolean),key=parts.pop();
+  const parts=(combo||"").toLowerCase().split("+").map(s=>s.trim()).filter(Boolean),key=hotkeyKey(parts.pop());
   if(!key)return "";
   return [...["ctrl","shift","alt","meta"].filter(mod=>parts.includes(mod)),key].join("+");
 }
@@ -1713,9 +1725,11 @@ function validateTabHotkeys(hk){
 }
 function matchHotkey(e,combo,allowRepeat=false){
  if(!combo)return false;
- const parts=combo.toLowerCase().split("+").map(s=>s.trim()).filter(Boolean),key=parts.pop();
+ const parts=combo.toLowerCase().split("+").map(s=>s.trim()).filter(Boolean),key=hotkeyKey(parts.pop());
  if(!key||(!allowRepeat&&e.repeat))return false;
- return parts.includes("ctrl")===e.ctrlKey&&parts.includes("shift")===e.shiftKey&&parts.includes("alt")===e.altKey&&parts.includes("meta")===e.metaKey&&e.key.toLowerCase()===key;
+ const physical=/^[a-z]$/.test(key)?"Key"+key.toUpperCase():key.length===1?hotkeyPunctuationCodes[key]:null;
+ const keyMatches=physical&&e.code&&e.code!=="Unidentified"?e.code===physical:hotkeyKey(e.key.toLowerCase())===key;
+ return parts.includes("ctrl")===e.ctrlKey&&parts.includes("shift")===e.shiftKey&&parts.includes("alt")===e.altKey&&parts.includes("meta")===e.metaKey&&keyMatches;
 }
 
 function bindHotkeys() {
@@ -1972,10 +1986,11 @@ window.addEventListener("keydown",e=>{
     if(invoke){e.preventDefault();e.stopPropagation();invoke();return;}
   }
   if(e.target instanceof Element&&e.target.classList.contains("xterm-helper-textarea")&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey)return;
+  if(clipboardKey)return;
   if(matchHotkey(e,hk.search)){e.preventDefault();e.stopPropagation();void focusServers();}
-  if(matchHotkey(e,hk.newConn)){e.preventDefault();e.stopPropagation();openServerEditor(null);}
-  if(matchHotkey(e,hk.reconnect)){e.preventDefault();e.stopPropagation();document.querySelector('[data-action="reconnect"]:not(:disabled)')?.click();}
-  if(matchHotkey(e,hk.closeTab)){e.preventDefault();e.stopPropagation();runAction("close-tab");}
+  else if(matchHotkey(e,hk.newConn)){e.preventDefault();e.stopPropagation();openServerEditor(null);}
+  else if(matchHotkey(e,hk.reconnect)){e.preventDefault();e.stopPropagation();document.querySelector('[data-action="reconnect"]:not(:disabled)')?.click();}
+  else if(matchHotkey(e,hk.closeTab)){e.preventDefault();e.stopPropagation();runAction("close-tab");}
 },true);
 async function focusServers(){try{if(state.settings.panelCollapsed)await persistPanel(false,null);showPanel("servers");document.getElementById("serverSearch").focus();}catch(e){showError(t("error"),e);}}
 state.forceHome=true;
