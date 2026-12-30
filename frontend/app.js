@@ -88,7 +88,7 @@ const I18N = {
     ctxConnect: "Подключить", ctxEdit: "Изменить", ctxDelete: "Удалить", ctxRename: "Переименовать", ctxChmod: "Права", ctxDownload: "Скачать",
     colName: "Имя", colSize: "Размер", colDate: "Изменён", emptyServers: "Нет серверов — «Добавить».",
     allFolders: "Все", confirmDelete: "Удалить?", confirmDeleteFile: "Удалить файл?", confirmDeleteFolder: "Удалить папку?", confirmDeleteFiles: "Удалить выбранные файлы?", confirmDeleteFolders: "Удалить выбранные папки?", confirmDeleteMixed: "Удалить выбранные файлы и папки?", ready: "Готов",
-    folderPrompt: "Имя папки", testOk: "Подключение OK", testFail: "Ошибка",
+    folderPrompt: "Имя папки", testOk: "Подключение OK", testFail: "Ошибка", operationWorking:"Выполнение операции…", operationComplete:"Операция завершена",
     confirmCloseSessionSetting:"Подтверждать закрытие сессий", confirmExitSetting:"Подтверждать выход из программы", confirmPasteSetting:"Подтверждать вставку в терминал", confirmPasteHint:"Предупреждать при переносе строки или вставке более 500 символов.", pasteWarning:"Вставить текст в терминал?", pasteCount:"Символов", pasteNewline:"Текст содержит Enter (перенос строки) и может выполнить команды на сервере.", clipboardFailure:"Не удалось получить или изменить буфер обмена", confirmCloseSession:"Закрыть сессию",closeSessionTitle:"Закрытие сессии",closeSessionHint:"Работа сессии будет завершена.",exitTitle:"Выход из программы",exitHint:"Все открытые сессии будут завершены.",
     termBackground:"Фон терминала", termForeground:"Цвет текста", schemeDefault:"Из цветовой схемы",
     colorBlack:"Чёрный", colorWhite:"Белый", bgGraphite:"Графитовый", bgNavy:"Тёмно-синий", bgWarm:"Тёплый серый", fgGray:"Мягкий серый", fgGreen:"Приглушённый зелёный", fgAmber:"Янтарный",
@@ -136,7 +136,7 @@ const I18N = {
     ctxConnect: "Connect", ctxEdit: "Edit", ctxDelete: "Delete", ctxRename: "Rename", ctxChmod: "Permissions", ctxDownload: "Download",
     colName: "Name", colSize: "Size", colDate: "Modified", emptyServers: "No servers — click Add.",
     allFolders: "All", confirmDelete: "Delete?", confirmDeleteFile: "Delete file?", confirmDeleteFolder: "Delete folder?", confirmDeleteFiles: "Delete selected files?", confirmDeleteFolders: "Delete selected folders?", confirmDeleteMixed: "Delete selected files and folders?", ready: "Ready",
-    folderPrompt: "Folder name", testOk: "Connection OK", testFail: "Failed",
+    folderPrompt: "Folder name", testOk: "Connection OK", testFail: "Failed", operationWorking:"Working…", operationComplete:"Operation complete",
     confirmCloseSessionSetting:"Confirm session closure", confirmExitSetting:"Confirm application exit", confirmPasteSetting:"Confirm terminal paste", confirmPasteHint:"Warn about newlines or pastes longer than 500 characters.", pasteWarning:"Paste text into the terminal?", pasteCount:"Characters", pasteNewline:"The text contains a newline and may execute commands on the server.", clipboardFailure:"Cannot access clipboard", confirmCloseSession:"Close session",closeSessionTitle:"Close session",closeSessionHint:"This session will be ended.",exitTitle:"Exit application",exitHint:"All open sessions will be ended.",
     termBackground:"Terminal background", termForeground:"Text color", schemeDefault:"From color scheme",
     colorBlack:"Black", colorWhite:"White", bgGraphite:"Graphite", bgNavy:"Dark blue", bgWarm:"Warm gray", fgGray:"Soft gray", fgGreen:"Muted green", fgAmber:"Amber",
@@ -235,7 +235,11 @@ function setStatusKind(kind) {
   if (kind) dot.classList.add(kind);
 }
 
+const operationStatusDuration=5000;
+let statusTimer=null,statusRevision=0;
+const statusOperations=new Map();
 function setStatus(msg, conn = "", kind = "") {
+  clearTimeout(statusTimer);statusTimer=null;statusRevision++;
   document.getElementById("statusText").textContent = msg;
   document.getElementById("statusConn").textContent = conn;
   document.getElementById("statusbar").title = [msg,conn].filter(Boolean).join(" — ");
@@ -244,6 +248,45 @@ function setStatus(msg, conn = "", kind = "") {
   else if (msg === t("error") || msg === t("testFail") || String(conn).length > 80) setStatusKind("err");
   else if (msg.includes("…")) setStatusKind("busy");
   else if (msg === t("connected") || msg === t("testOk")) setStatusKind("ok");
+  else setStatusKind("");
+}
+function sessionStatusDetail(session){
+  const profile=state.profiles.find(p=>p.id===session.profileID);
+  return `${session.title}${profile?" — "+profile.username+"@"+profile.host:""}`;
+}
+function restoreCurrentStatus(){
+  if(!state.initialized)return;
+  const attempt=state.attempts.get(state.activeAttempt),session=state.sessions.get(state.activeSession);
+  if(attempt){
+    const auth=attempt.phase==="auth",busy=attempt.phase==="busy";
+    setStatus(busy?t("connecting"):auth?t("authTitle"):t("failure"),attempt.profile.name,busy||auth?"busy":"err");return;
+  }
+  if(session?.restarting){setStatus(t("stopRestarting"),session.title,"busy");return;}
+  const pending=[...statusOperations.values()].at(-1);
+  if(pending){setStatus(t(pending.key),pending.conn,"busy");return;}
+  if(session){setStatus(session.connected?t("connected"):t("disconnected"),session.connected?sessionStatusDetail(session):session.error||session.title,session.connected?"ok":"err");return;}
+  setStatus(t("ready"));
+}
+// Operation results are temporary. durable session updates and subsequent
+// operations invalidate an earlier timeout instead of restoring stale text.
+function showOperationStatus(msg,conn="",kind=""){
+  if(statusOperations.size){restoreCurrentStatus();return;}
+  setStatus(msg,conn,kind);
+  if(!state.initialized)return;
+  const revision=statusRevision;
+  statusTimer=setTimeout(()=>{if(revision===statusRevision)restoreCurrentStatus();},operationStatusDuration);
+}
+function beginStatusOperation(key,conn=""){
+  const token=Symbol();statusOperations.set(token,{key,conn});setStatus(t(key),conn,"busy");return token;
+}
+function endStatusOperation(token,result=null){
+  if(!statusOperations.delete(token))return;
+  if(result&&!statusOperations.size)showOperationStatus(...result);else restoreCurrentStatus();
+}
+async function withSftpOperationStatus(title,action){
+  const token=beginStatusOperation("operationWorking",title);
+  try{const result=await action();endStatusOperation(token,[t("operationComplete"),title,"ok"]);return result;}
+  finally{endStatusOperation(token);}
 }
 
 function errorText(e){
@@ -256,7 +299,7 @@ function errorText(e){
     .replace("SFTP_DIRECTORY_NOT_EMPTY:",ru?"Папка не пуста. Сначала удалите её содержимое:":"The folder is not empty. Delete its contents first:");
 }
 function showError(title,e,message=""){
-  const detail=errorText(e);setStatus(title,detail,"err");
+  const detail=errorText(e);showOperationStatus(title,detail,"err");
   document.getElementById("errorTitle").textContent=title;
   document.getElementById("errorMessage").textContent=message;
   document.getElementById("errorDetails").textContent=detail;
@@ -443,7 +486,7 @@ function copyTerminalSelection(term){
     if(result===false)throw Error(t("clipboardFailure"));
   });
   clipboardWrite=pending;
-  pending.catch(e=>setStatus(t("clipboardFailure"),errorText(e),"err")).finally(()=>{if(clipboardWrite===pending)clipboardWrite=null;});
+  pending.catch(e=>showOperationStatus(t("clipboardFailure"),errorText(e),"err")).finally(()=>{if(clipboardWrite===pending)clipboardWrite=null;});
 }
 function pasteTarget(id){
   const sess=state.sessions.get(id);
@@ -534,8 +577,7 @@ function activateSession(id){
   const s=state.sessions.get(id);if(!s)return;
   clearAttemptInput();state.activeAttempt=null;state.activeSession=id;state.forceHome=false;
   document.querySelectorAll(".term-pane").forEach(p=>p.classList.toggle("active",p.dataset.sessionId===id));
-  const p=state.profiles.find(x=>x.id===s.profileID);
-  setStatus(s.connected?t("connected"):t("disconnected"),s.error||`${s.title}${p?" — "+p.username+"@"+p.host:""}`,s.connected?"ok":"err");
+  setStatus(s.connected?t("connected"):t("disconnected"),s.connected?sessionStatusDetail(s):s.error||s.title,s.connected?"ok":"err");
   updateChrome();switchSftpSession(s.type==="ssh"&&s.connected?id:null);
   requestAnimationFrame(()=>{if(state.activeSession===id){s.fit.fit();if(s.connected){s.term.focus();queueResize(id,s.term.cols,s.term.rows);}else s.stop.focus({preventScroll:true});}});
   document.fonts.ready.then(()=>{if(state.activeSession===id&&state.sessions.get(id)===s){s.term.refresh(0,s.term.rows-1);s.fit.fit();}});
@@ -727,7 +769,7 @@ async function saveStoppedTerminal(id){
     if(state.sessions.get(id)!==sess)return;
     const text=terminalPlainText(sess.term),name=sess.title.replace(/[^\p{L}\p{N}_-]/gu,"_").slice(0,80)||"session";
     const path=await PickSaveFile("terminal_"+name+".txt");
-    if(path){await SaveTerminalOutput(path,text);setStatus(t("stopSaved"),sess.title,"ok");}
+    if(path){const token=beginStatusOperation("operationWorking",sess.title);try{await SaveTerminalOutput(path,text);endStatusOperation(token,[t("stopSaved"),sess.title,"ok"]);}finally{endStatusOperation(token);}}
   }catch(e){showError(t("stopSaveError"),e);}
   finally{if(state.sessions.get(id)===sess){sess.saving=false;renderStoppedSession(sess);if(state.activeSession===id)sess.stop.focus({preventScroll:true});}}
 }
@@ -735,8 +777,9 @@ async function restartSession(old,auth=null){
   const s=state.sessions.get(old);if(!s||s.restarting||s.type==="ssh"&&state.connecting.has(s.profileID))return;
   s.restarting=true;if(s.type==="ssh")state.connecting.add(s.profileID);
   renderStoppedSession(s);updateChrome();
+  let reconnectStatus=0;
   try{
-    setStatus(t("stopRestarting"),s.title,"busy");
+    setStatus(t("stopRestarting"),s.title,"busy");reconnectStatus=statusRevision;
     const id=s.type==="ssh"?(auth?await ReconnectSessionWithSecret(old,auth.secret,auth.remember):await ReconnectSession(old)):await StartLocal(s.type);
     if(!state.sessions.has(old)){await CloseSession(id);return;}
     const active=state.activeSession===old,oldTab=document.querySelector(`.tab[data-session-id="${CSS.escape(old)}"]`);
@@ -752,6 +795,7 @@ async function restartSession(old,auth=null){
     if(s.type==="ssh")state.connecting.delete(s.profileID);
     if(state.sessions.get(old)===s){s.restarting=false;renderStoppedSession(s);}
     updateChrome();
+    if(reconnectStatus===statusRevision)restoreCurrentStatus();
   }
 }
 function openReconnectAuth(id,reason){
@@ -1110,12 +1154,13 @@ async function testServer() {
   const pass = serverSecretInput();
   const buttons=document.querySelectorAll("#dlgServer button");buttons.forEach(b=>b.disabled=true);
   showFormError(t("checking"));document.getElementById("srvError").classList.add("info");
+  const statusToken=beginStatusOperation("checking",p.name);
   try {
     await TestProfileDraft(p, pass);
-    showFormError(t("testOk"));document.getElementById("srvError").classList.add("success");setStatus(t("testOk"));
+    showFormError(t("testOk"));document.getElementById("srvError").classList.add("success");endStatusOperation(statusToken,[t("testOk"),"","ok"]);
   } catch (e) {
-    const c=classifyConnectionError(e);showFormError(t(c.key)+"\n"+c.detail);setStatus(t("testFail"),c.detail,"err");
-  } finally {buttons.forEach(b=>b.disabled=false);}
+    const c=classifyConnectionError(e);showFormError(t(c.key)+"\n"+c.detail);endStatusOperation(statusToken,[t("testFail"),c.detail,"err"]);
+  } finally {endStatusOperation(statusToken);buttons.forEach(b=>b.disabled=false);}
 }
 
 async function deleteProfile(id) {
@@ -1385,7 +1430,7 @@ async function renderSftp() {
     const result=await SftpList(c.id,path);
     if(epoch!==state.sftpEpoch||sftpContext()?.id!==c.id||c.data.path!==path)return;
     c.data.path=result.path;c.data.items=result.items||[];c.data.loaded=true;document.getElementById("sftpPathLabel").textContent=result.path;refreshSftpButtons();updateSftpSort();renderSftpRows(c,epoch);
-  }catch(e){if(epoch===state.sftpEpoch){error.textContent=errorText(e);error.classList.remove("hidden");setStatus(t("error"),errorText(e),"err");}}
+  }catch(e){if(epoch===state.sftpEpoch){error.textContent=errorText(e);error.classList.remove("hidden");showOperationStatus(t("error"),errorText(e),"err");}}
   finally{if(epoch===state.sftpEpoch){c.data.loading=false;if(c.data.followPending)requestSftpFollow(c.id);}}
 }
 function selectFileRow(data,items,it,event){
@@ -1460,7 +1505,7 @@ function confirmSftpDelete(sid,items){
   const dirs=items.filter(it=>it.isDir).length;
   const key=items.length===1?(dirs?"confirmDeleteFolder":"confirmDeleteFile"):(dirs===0?"confirmDeleteFiles":dirs===items.length?"confirmDeleteFolders":"confirmDeleteMixed");
   confirmDlg(t(key)+" "+c.s.title+" — "+items.map(it=>it.path).join("\n"),async()=>{
-    try{for(const it of items){requireSftp(sid);await SftpDelete(sid,it.path);}}
+    try{await withSftpOperationStatus(c.s.title,async()=>{for(const it of items){requireSftp(sid);await SftpDelete(sid,it.path);}});}
     finally{if(sftpContext()?.id===sid)await renderSftp();}
   });
 }
@@ -1527,11 +1572,14 @@ function formatImportResult(res) {
 }
 
 async function commitImport(path, replace, dupPolicy, confirmation="") {
-  const res = replace ? await ImportConfirmedReplacement(path,confirmation) : await ImportFromPath(path,false,dupPolicy);
-  document.getElementById("dlgImport").close();
-  document.getElementById("dlgImportDup").close();
-  await loadState();
-  setStatus(`${t("importDone")} (${res.formatLabel})`, formatImportResult(res), "ok");
+  const token=beginStatusOperation("operationWorking",t("importDone"));
+  try{
+    const res = replace ? await ImportConfirmedReplacement(path,confirmation) : await ImportFromPath(path,false,dupPolicy);
+    document.getElementById("dlgImport").close();
+    document.getElementById("dlgImportDup").close();
+    await loadState();
+    endStatusOperation(token,[`${t("importDone")} (${res.formatLabel})`,formatImportResult(res),"ok"]);
+  }finally{endStatusOperation(token);}
 }
 
 async function pickAndImport() {
@@ -1563,7 +1611,7 @@ async function pickAndImport() {
 function showImportError(e){
   const el=document.getElementById("importPreviewLine"),detail=errorText(e);
   const message=detail.includes("NEPHILTERM_JSON_FORMAT:")?t("importInvalidJSON"):detail.includes("IMPORT_PREVIEW_CHANGED")?t("importPreviewChanged"):detail;
-  el.textContent=message;el.classList.remove("hidden");el.classList.add("form-error");setStatus(t("error"),message,"err");
+  el.textContent=message;el.classList.remove("hidden");el.classList.add("form-error");showOperationStatus(t("error"),message,"err");
 }
 
 async function importDupResolve(policy) {
@@ -1639,6 +1687,7 @@ async function runTransfer(sid,direction,sources,destination,saveAs=false){
   const c=requireSftp(sid),transferId=crypto.randomUUID();
   const job={id:transferId,sid,title:c.s.title,direction,running:true,progress:null};
   state.folderTransfer=job;refreshSftpButtons();renderFolderTransfer();
+  const statusToken=beginStatusOperation(direction==="upload"?"transferUploading":"transferDownloading",job.title);
   try{
     const preview=await SftpPreviewTransfer(sid,direction,sources,destination,saveAs);
     requireSftp(sid);
@@ -1656,10 +1705,10 @@ async function runTransfer(sid,direction,sources,destination,saveAs=false){
     }
     requireSftp(sid);job.confirming=false;renderFolderTransfer();
     job.result=await SftpBatchTransfer(sid,direction,sources,destination,saveAs,preview.token,replace,transferId);
-    setStatus(t("folderComplete"),job.title,"ok");
-  }catch(e){job.error=errorText(e);showError(t("folderIncomplete"),e);}
+  }catch(e){job.error=errorText(e);endStatusOperation(statusToken);showError(t("folderIncomplete"),e);}
   finally{
     job.running=false;job.confirming=false;
+    endStatusOperation(statusToken,job.result?[t("folderComplete"),job.title,"ok"]:job.cancelled?[t("transferCancelled"),job.title,""]:null);
     if(state.activePanel==="sftp"&&sftpContext()?.id===sid&&direction==="upload")await renderSftp();
     // The global transfer lock suspended following on every session, including
     // one activated during the transfer. Resume whichever tab is now active.
@@ -1684,14 +1733,14 @@ async function pickSftpPath(picker){
 async function sftpRename(sid,it){
   requireSftp(sid);
   promptDlg(t("ctxRename"),it.name,async n=>{
-    if(!n||n===it.name)return;requireSftp(sid);
+    if(!n||n===it.name)return;const c=requireSftp(sid);
     if(/[\/\\]/.test(n)||n==="."||n==="..")throw Error("Invalid file name");
-    await SftpRename(sid,it.path,remoteJoin(parentRemote(it.path),n));renderSftp();
+    await withSftpOperationStatus(c.s.title,()=>SftpRename(sid,it.path,remoteJoin(parentRemote(it.path),n)));renderSftp();
   });
 }
 
 async function sftpChmod(sid,it){
-  requireSftp(sid);promptDlg(t("ctxChmod"),"755",async m=>{if(!m)return;requireSftp(sid);if(!/^[0-7]{3,4}$/.test(m))throw Error("Invalid octal mode");await SftpChmod(sid,it.path,m);renderSftp();});
+  requireSftp(sid);promptDlg(t("ctxChmod"),"755",async m=>{if(!m)return;const c=requireSftp(sid);if(!/^[0-7]{3,4}$/.test(m))throw Error("Invalid octal mode");await withSftpOperationStatus(c.s.title,()=>SftpChmod(sid,it.path,m));renderSftp();});
 }
 
 
